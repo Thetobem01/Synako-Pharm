@@ -31,6 +31,16 @@ function doseOf(p) {
   return "";
 }
 const isBulk = p => p.units && p.units.length > 1;
+/* Seasonal sale (CFG.offers.sale). Prices come from js/pricing.js, the same code the server charges by. */
+const U = (p, u) => PR.unitOf(p, u, CFG);
+const onSale = p => !!PR.saleFor(CFG, p);
+const nowPrice = p => U(p, "1").price;
+const wasPrice = p => onSale(p) ? p.price : p.was; // the usual price, struck through
+const SALE = () => CFG.offers && CFG.offers.sale;
+const saleLive = () => P.some(onSale);
+const saleEnds = () => new Date(SALE().ends).toLocaleDateString(CFG.site.locale, { weekday: "long", day: "numeric", month: "long", timeZone: CFG.site.timezone });
+function saleDaysLeft() { const d = Math.ceil((Date.parse(SALE().ends) - Date.now()) / 864e5); return d <= 1 ? "Last day" : `${d} days left`; }
+const saleTag = p => onSale(p) ? `<span class="sale-tag">−${PR.saleFor(CFG, p).percent}%</span>` : "";
 /* Out of stock: out: true in js/data.js, plus whatever the pharmacy marks on the desk (sent with /api/health) */
 P.forEach(p => { p.outInData = !!p.out; });
 function applyStock(ids) { const set = new Set(ids || []); P.forEach(p => { p.out = p.outInData || set.has(p.id); }); }
@@ -62,7 +72,7 @@ function searchAll(q, strict) {
   return hits.filter(([, sc]) => !strict || top < 40 || sc >= 40).map(x => x[0]);
 }
 const hiddenAlcohol = q => !ageOK() && P.some(p => p.age && score(p, terms(q)) >= 20);
-const eachFrom = p => Math.min(...p.units.map(u => u.price / u.n));
+const eachFrom = p => Math.min(...p.units.map(u => U(p, u.id).price / u.n));
 const stamp = d => new Date(d).toLocaleString(CFG.site.locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: CFG.site.timezone });
 const addressLine = [B.address, B.city, B.state].filter(has).join(", ");
 const cutoff = PR.fmt12(D.sameDayCutoff);
@@ -135,6 +145,7 @@ const ICONS = {
   box: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>',
   store: '<path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
   cal: '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
   card: '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/><path d="M6 14h2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -314,7 +325,7 @@ function parse(path) {
   else r.view = "notfound";
   return r;
 }
-const FILTERS = ["otc", "bulk"].concat(DOSES.map(d => d[0]));
+const FILTERS = ["otc", "bulk", "sale"].concat(DOSES.map(d => d[0]));
 const fpath = f => "/products" + (f === "all" ? "" : f === "pom" ? "/prescription" : "/" + f);
 function pathFor() {
   if (S.mode === "staff") return "/pharmacist";
@@ -395,7 +406,7 @@ function card(p) {
       <p class="pcard-brand">${esc(p.brand === "Generic" ? cat(p.cat).name : p.brand)}</p>
       <h3 class="pcard-name"><a href="/product/${p.id}" data-link>${esc(p.name)}</a></h3>
       <p class="pcard-pack">${esc(p.pack)}</p>
-      <p class="pcard-price"><span class="price">${p.was ? `<span class="sr">Now </span>` : ""}${NGN(p.price)}</span>${p.was ? ` <s class="was"><span class="sr">Was </span>${NGN(p.was)}</s>` : ""}</p>
+      <p class="pcard-price"><span class="price">${wasPrice(p) ? `<span class="sr">Now </span>` : ""}${NGN(nowPrice(p))}</span>${wasPrice(p) ? ` <s class="was"><span class="sr">Was </span>${NGN(wasPrice(p))}</s>` : ""}${saleTag(p)}</p>
       ${isBulk(p) ? `<p class="pcard-bulk">${icon("layers", "ic sm")}<span>Bulk from <b>${NGN(Math.round(eachFrom(p)))}</b> each</span></p>` : ""}
       ${p.out ? `<button class="btn btn-ghost btn-sm btn-block" type="button" disabled>Out of stock</button>` : `<button class="btn ${rx ? "btn-accent-soft" : "btn-secondary"} btn-sm btn-block" type="button" data-add="${p.id}" aria-label="Add ${esc(p.name)} to basket${rx ? ", prescription needed" : ""}">${rx ? "Add · prescription" : "Add to basket"}</button>`}
     </div>
@@ -445,6 +456,46 @@ function ageGate() {
 }
 
 /* ---------- Home (follows the Figma "Main Web" frame, refined) ---------- */
+/* ---------- Seasonal offers on the home page (CFG.offers); each hides itself once it ends ---------- */
+function saleSection() {
+  if (!SALE() || !saleLive()) return "";
+  const s = SALE(), pct = PR.saleFor(CFG, P.find(onSale)).percent;
+  const picks = P.filter(p => onSale(p) && !p.out && (!p.age || ageOK())).sort((a, b) => (b.pop || 0) - (a.pop || 0)).slice(0, 6);
+  const names = s.depts.map(d => dept(d) ? dept(d).name.toLowerCase() : d).join(", ").replace(/, ([^,]*)$/, " and $1");
+  return `
+  <section class="section tight" aria-labelledby="sale-title"><div class="wrap"><div class="salefield">
+    <div class="sale-head">
+      <div><p class="eyebrow">${esc(s.name)} · ${saleDaysLeft()}</p>
+        <h2 id="sale-title"><span class="sale-pct">${pct}% off</span> for the festive season</h2>
+        <p class="shead-intro">Every pack of ${esc(names)}, single or bulk, until ${esc(saleEnds())}. The sale price is what you pay at checkout. Medicines aren't included.</p></div>
+      ${link(fpath("sale"), "Shop the sale <span aria-hidden=\"true\">→</span>", "btn btn-primary btn-lg")}
+    </div>
+    <div class="cards">${picks.map(card).join("")}</div>
+  </div></div></section>`;
+}
+function bpDayEnd(bp) { return Date.parse(`${bp.date}T${bp.to}:00+01:00`); }
+function bpDaySection() {
+  const bp = CFG.offers && CFG.offers.bpDay;
+  if (!bp || !bp.date || !(Date.now() <= bpDayEnd(bp))) return "";
+  const day = new Date(`${bp.date}T12:00:00+01:00`), f = o => day.toLocaleDateString(CFG.site.locale, Object.assign({ timeZone: CFG.site.timezone }, o));
+  const sunday = day.getUTCDay() === 0 || !CFG.hours.open[day.getUTCDay()];
+  return `
+  <section class="section tight" aria-labelledby="bp-title"><div class="wrap"><div class="bpfield">
+    <p class="bp-date" aria-hidden="true"><span>${esc(f({ weekday: "long" }))}</span><b>${esc(f({ day: "numeric" }))}</b><span>${esc(f({ month: "long" }))}</span></p>
+    <div class="bp-copy">
+      <p class="eyebrow">In store · Free</p>
+      <h2 id="bp-title">${esc(bp.name || "Free BP-check Day")}</h2>
+      <p class="shead-intro">Pop into our pharmacy for a free blood pressure check with our pharmacist. No appointment needed.</p>
+      <ul class="bp-facts">
+        <li>${icon("clock", "ic sm")}<span><b>${esc(f({ weekday: "long", day: "numeric", month: "long" }))}</b>, ${PR.fmt12(bp.from)}–${PR.fmt12(bp.to)}${sunday ? " · special Sunday opening" : ""}</span></li>
+        ${addressLine ? `<li>${icon("pin", "ic sm")}<span>${esc(addressLine)}</span></li>` : ""}
+        ${bp.gift ? `<li class="bp-gift">${icon("gift", "ic sm")}<span>Everyone who has a check takes home a <b>free gift pack worth ${NGN(bp.gift)}</b></span></li>` : ""}
+      </ul>
+      <div class="ctas">${link("/contact", "Find us and opening hours", "btn btn-primary")}</div>
+    </div>
+    <span class="bp-ic" aria-hidden="true">${icon("heart", "ic")}</span>
+  </div></div></section>`;
+}
 function vHome() {
   const popular = P.filter(p => p.pop && !p.age).slice(0, 6);
   const TABS = [["vitamins", "Vitamins"], ["scales", "Weighing scales"], ["gloves", "Gloves"], ["hot-drinks", "Tea & Milo"], ["breakfast", "Breakfast"], ["body", "Body care"]];
@@ -474,7 +525,7 @@ function vHome() {
     <div>${icon("badge", "ic")}<p><b>NAFDAC-registered</b><span>From approved suppliers</span></p></div>
     <div>${icon("card", "ic")}<p><b>Secure payment</b><span>Card, transfer or USSD by Paystack</span></p></div>
   </div></section>
-
+${saleSection()}${bpDaySection()}
   <section class="section" aria-labelledby="routes-title"><div class="wrap"><div class="bpanel">
     ${sectionHead("routes-title", "Shop by department", "Everything in our store, <em>online</em>", "", "", true)}
     <div class="routes depts">
@@ -567,6 +618,7 @@ const filterAge = f => (dept(f) && dept(f).age) || (cat(f) && cat(f).age) || 0;
 function matches(p, f) {
   if (f === "all") return true;
   if (f === "bulk") return isBulk(p);
+  if (f === "sale") return onSale(p);
   if (DOSES.some(d => d[0] === f)) return doseOf(p) === f;
   if (dept(f)) return p.dept === f;
   return p.cat === f;
@@ -575,13 +627,14 @@ function filtered() {
   let list = P.filter(p => matches(p, S.filter));
   if (!ageOK() && !filterAge(S.filter)) list = list.filter(p => !p.age); // alcohol stays out of general lists until the visitor confirms their age
   if (S.q) { const ranked = searchAll(S.q); list = ranked.filter(p => list.includes(p)); if (S.sort === "popular") return list; }
-  const by = { popular: (a, b) => (b.pop || 0) - (a.pop || 0), low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price, az: (a, b) => a.name.localeCompare(b.name) }[S.sort];
+  const by = { popular: (a, b) => (b.pop || 0) - (a.pop || 0), low: (a, b) => nowPrice(a) - nowPrice(b), high: (a, b) => nowPrice(b) - nowPrice(a), az: (a, b) => a.name.localeCompare(b.name) }[S.sort];
   return list.sort(by);
 }
 function filterTitle() {
   if (S.q) return `Results for “${esc(S.q)}”`;
   if (S.filter === "all") return "All products";
   if (S.filter === "bulk") return "Wholesale &amp; bulk prices";
+  if (S.filter === "sale") return SALE() ? esc(SALE().name) : "Sale";
   const d = DOSES.find(x => x[0] === S.filter); if (d) return esc(d[1]);
   return esc((dept(S.filter) || cat(S.filter)).name);
 }
@@ -591,19 +644,20 @@ function vShop() {
   const count = f => P.filter(p => matches(p, f) && (ageOK() || !p.age || filterAge(f))).length;
   const fb = (f, label) => `<a href="${fpath(f)}" data-link aria-current="${S.filter === f ? "page" : "false"}"><span>${label}</span><span class="ct">${count(f)}</span></a>`;
   const here = dept(S.filter) ? S.filter : cat(S.filter) ? cat(S.filter).dept : DOSES.some(d => d[0] === S.filter) ? "otc" : "";
-  const chips = [["all", "All"], ["bulk", "Wholesale"]].concat(DEPTS.map(d => [d.id, d.short]), here ? [[here, "All " + dept(here).short.toLowerCase()]].concat(here === "otc" ? DOSES : [], deptCats(here).map(c => [c.id, c.name])) : []);
+  const chips = [["all", "All"]].concat(saleLive() || S.filter === "sale" ? [["sale", "Sale"]] : [], [["bulk", "Wholesale"]]).concat(DEPTS.map(d => [d.id, d.short]), here ? [[here, "All " + dept(here).short.toLowerCase()]].concat(here === "otc" ? DOSES : [], deptCats(here).map(c => [c.id, c.name])) : []);
   const isPom = S.filter === "pom" || (cat(S.filter) && cat(S.filter).cls === "pom");
   const ws = W.minTradeOrder ? ` for orders over ${NGN(W.minTradeOrder)}` : "";
   return `<div class="wrap page-head"><nav class="crumbs" aria-label="Breadcrumb">${link("/", "Home")}<span aria-hidden="true">/</span>${link("/products", "Products")}${cat(S.filter) ? `<span aria-hidden="true">/</span>${link(fpath(cat(S.filter).dept), esc(dept(cat(S.filter).dept).name))}` : ""}</nav><h1>${filterTitle()}</h1>${dept(S.filter) && !S.q ? `<p class="muted lead">${esc(dept(S.filter).intro)}</p>` : ""}</div>
   <div class="wrap shop">
     <nav class="filters" aria-label="Product departments">
-      ${fb("all", "All products")}${fb("bulk", "Wholesale &amp; bulk prices")}
+      ${fb("all", "All products")}${saleLive() ? fb("sale", esc(SALE().name)) : ""}${fb("bulk", "Wholesale &amp; bulk prices")}
       ${DEPTS.map(d => `<h2 class="fh">${esc(d.name)}${d.age ? ` <span class="tag age">${d.age}+</span>` : ""}</h2>${fb(d.id, "All " + esc(d.short.toLowerCase()))}${d.id === "otc" ? DOSES.map(([f, l]) => fb(f, l)).join("") : ""}${deptCats(d.id).map(c => fb(c.id, esc(c.name))).join("")}`).join("")}
       <h2 class="fh">Controlled medicines</h2><a href="/controlled-medicines" data-link><span>In store only</span><span class="ct">${icon("lock", "ic sm")}</span></a>
     </nav>
     <div style="min-width:0">
       <nav class="chips" aria-label="Product departments">${chips.map(([f, l]) => `<a href="${fpath(f)}" data-link aria-current="${S.filter === f ? "page" : "false"}">${esc(l)}</a>`).join("")}</nav>
       ${isPom ? `<div class="notice rx small" style="margin-bottom:1rem"><b>Prescription needed at checkout</b><span>You can add these to your basket, then upload a valid prescription. Our pharmacist checks it before anything is charged. Prescription medicines are sold in single packs; licensed pharmacies and hospitals can ${link("/wholesale", "request a trade quote", "linkbtn")}.</span></div>` : ""}
+      ${S.filter === "sale" ? (saleLive() ? `<div class="notice sale small" style="margin-bottom:1rem"><b>${PR.saleFor(CFG, P.find(onSale)).percent}% off until ${esc(saleEnds())}</b><span>Every pack in ${esc(SALE().depts.map(d => dept(d) ? dept(d).name : d).join(", ").replace(/, ([^,]*)$/, " and $1"))}, single or bulk. The sale price is what you pay at checkout. Medicines aren't included.</span></div>` : `<div class="notice info small" style="margin-bottom:1rem"><b>Our sale has ended</b><span>Thanks for shopping with us. Everything is back to its usual price.</span></div>`) : ""}
       ${S.filter === "bulk" ? `<div class="notice info small" style="margin-bottom:1rem"><b>Buy by the dozen, carton or case</b><span>Open any product and choose a wholesale option to see its bulk price. You pay online at checkout as usual. Need more than we sell online, or prescription medicines for a licensed premises? ${link("/wholesale", "Request a trade quote", "linkbtn")}${ws}.</span></div>` : ""}
       ${filterAge(S.filter) ? `<div class="notice rx small" style="margin-bottom:1rem"><b>18+ only · ID checked on delivery</b><span>Please drink responsibly. Alcohol doesn't mix with many medicines; ${link("/contact", "ask our pharmacist", "linkbtn")} if you're unsure.</span></div>` : ""}
       <div class="toolbar"><p class="muted small" role="status">${list.length} product${list.length === 1 ? "" : "s"}${S.q ? ` · <button class="linkbtn" type="button" data-clear>Clear search</button>` : ""}</p>
@@ -619,15 +673,15 @@ function vShop() {
 const STORAGE = { wines: "Store upright in a cool, dark place.", provisions: "Store in a cool, dry place. Check the best-before date on the pack.", equipment: "Store in a clean, dry place.", surgical: "Store in a clean, dry place away from direct sunlight.", "personal-care": "Store below 30°C, away from direct sunlight." };
 function unitPicker(p) {
   if (!isBulk(p)) return "";
-  return `<fieldset class="units"><legend>Choose how you buy</legend>${p.units.map(u => `<label class="unit${S.unit === u.id ? " on" : ""}"><input type="radio" name="unit" value="${u.id}" ${S.unit === u.id ? "checked" : ""}>
+  return `<fieldset class="units"><legend>Choose how you buy</legend>${p.units.map(x => U(p, x.id)).map(u => `<label class="unit${S.unit === u.id ? " on" : ""}"><input type="radio" name="unit" value="${u.id}" ${S.unit === u.id ? "checked" : ""}>
     <span class="unit-l"><b>${u.n > 1 ? esc(u.label) : "Single"}</b><span>${u.n > 1 ? `${u.n} × ${esc(p.pack)}` : esc(p.pack)}</span></span>
-    <span class="unit-p"><b class="num">${NGN(u.price)}</b><span>${u.n > 1 ? `${NGN(Math.round(u.price / u.n))} each${u.save ? ` · <span class="save">save ${u.save}%</span>` : ""}` : "Retail price"}</span></span></label>`).join("")}</fieldset>`;
+    <span class="unit-p"><b class="num">${NGN(u.price)}</b>${u.was ? ` <s class="was small"><span class="sr">Was </span>${NGN(u.was)}</s>` : ""}<span>${u.n > 1 ? `${NGN(Math.round(u.price / u.n))} each${u.save ? ` · <span class="save">save ${u.save}%</span>` : ""}` : "Retail price"}</span></span></label>`).join("")}</fieldset>`;
 }
 function vProduct() {
   const p = prod(S.product); if (!p) return vNotFound();
   if (p.age && !ageOK()) return ageGate();
   const rx = p.cls === "pom", c = cat(p.cat), d = dept(p.dept), med = p.cls !== "gen";
-  const unit = PR.unitOf(p, S.unit) || p.units[0], max = PR.maxQty(p, unit);
+  const unit = U(p, S.unit) || p.units[0], max = PR.maxQty(p, unit);
   if (S.qty > max) S.qty = max;
   const related = P.filter(x => x.cat === p.cat && x.id !== p.id).slice(0, 4);
   return `<div class="wrap page-head" style="padding-bottom:.5rem"><nav class="crumbs" aria-label="Breadcrumb">${link("/", "Home")}<span aria-hidden="true">/</span>${link(fpath(p.dept), esc(d.name))}<span aria-hidden="true">/</span>${link("/products/" + p.cat, esc(c.name))}</nav></div>
@@ -637,7 +691,8 @@ function vProduct() {
       <div>${tag(p)}</div>
       <h1>${esc(p.name)}</h1>
       <div class="brand">${esc(p.brand)} · <span class="muted" style="font-weight:400">${esc(p.pack)}</span></div>
-      <div>${p.was ? `<span class="was num" style="text-decoration:line-through;margin-right:.5rem"><span class="sr">Was </span>${NGN(p.was)}</span>` : ""}<span class="price num">${NGN(p.price)}</span>${isBulk(p) ? ` <span class="bulk-txt small">· wholesale from ${NGN(Math.round(eachFrom(p)))} each</span>` : ""}</div>
+      <div>${wasPrice(p) ? `<span class="was num" style="text-decoration:line-through;margin-right:.5rem"><span class="sr">Was </span>${NGN(wasPrice(p))}</span>` : ""}<span class="price num">${NGN(nowPrice(p))}</span>${saleTag(p)}${isBulk(p) ? ` <span class="bulk-txt small">· wholesale from ${NGN(Math.round(eachFrom(p)))} each</span>` : ""}</div>
+      ${onSale(p) ? `<p class="sale-note small">${esc(SALE().name)}: ${PR.saleFor(CFG, p).percent}% off every pack until ${esc(saleEnds())}.</p>` : ""}
       ${rx ? `<div class="notice rx"><b>Prescription required</b><span>Add it to your basket, then upload your prescription at checkout. Our pharmacist checks it before you pay, and we only supply it if the prescription is valid.</span></div>`
         : p.age ? `<div class="notice rx"><b>${p.age}+ only</b><span>We confirm your date of birth at checkout, and our rider checks photo ID on delivery. Please drink responsibly.</span></div>`
         : med ? `<div class="notice info"><b>Over-the-counter</b><span>Our pharmacist may contact you before sending it if they need to check it's right for you.</span></div>` : ""}
@@ -674,7 +729,7 @@ function vProduct() {
   ${seenRow(p.id)}`;
 }
 function buyTotal(p) {
-  const u = PR.unitOf(p, S.unit) || p.units[0];
+  const u = U(p, S.unit) || p.units[0];
   return u.n > 1 || S.qty > 1 ? `${S.qty} × ${u.n > 1 ? `${esc(u.label)} of ${u.n}` : "single"} = <b class="num">${NGN(u.price * S.qty)}</b>${u.n > 1 ? ` · ${S.qty * u.n} packs` : ""}` : "";
 }
 
@@ -710,7 +765,7 @@ function vControlled() {
 
 /* ---------- Basket & checkout ---------- */
 const lineKey = l => l.id + "|" + (l.u || "1");
-const items = () => S.cart.filter(l => prod(l.id) && PR.unitOf(prod(l.id), l.u)).map(l => Object.assign({}, l, { p: prod(l.id), unit: PR.unitOf(prod(l.id), l.u), key: lineKey(l) }));
+const items = () => S.cart.filter(l => prod(l.id) && U(prod(l.id), l.u)).map(l => Object.assign({}, l, { p: prod(l.id), unit: U(prod(l.id), l.u), key: lineKey(l) }));
 const hasRx = () => S.rxRequest || S.cart.some(l => prod(l.id) && prod(l.id).cls === "pom");
 const quoteNow = () => PR.quote({ items: S.cart, state: S.form.state, city: S.form.city, speed: S.form.speed, rxRequest: S.rxRequest, promo: S.form.promo }, CFG, P);
 const promosOn = () => Object.keys(CFG.promos || {}).length > 0;
@@ -720,12 +775,14 @@ function promoBox(q) {
   return `<form class="promo" id="promoform" novalidate><label for="promo" class="sr">Promo code</label><input id="promo" name="promo" placeholder="Promo code" value="${esc(S.form.promo || "")}" autocapitalize="characters" autocomplete="off"><button class="btn btn-ghost btn-sm" type="submit">Apply</button></form>
     ${S.form.promo && q.promoError ? `<p class="small" style="color:var(--bad)" role="alert">${esc(q.promoError)}</p>` : ""}`;
 }
+const saleSaving = q => q.lines.reduce((t, l) => t + (l.was ? (l.was - l.price) * l.qty : 0), 0);
 function summary(cta) {
   const q = quoteNow();
   return `<aside class="panel summary" aria-labelledby="sum-title"><h2 class="h3" id="sum-title">Order summary</h2>
     ${q.lines.map(l => `<div class="r small"><span>${l.qty} × ${esc(l.name)}</span><span class="num">${NGN(l.total)}</span></div>`).join("")}
     ${S.rxRequest ? `<div class="r small"><span>Prescription items</span><span class="muted">Priced by pharmacist</span></div>` : ""}
     <div class="r"><span>Subtotal</span><span class="num">${NGN(q.subtotal)}</span></div>
+    ${saleSaving(q) ? `<div class="r small disc"><span>Sale savings <span class="muted small">(included)</span></span><span class="num">−${NGN(saleSaving(q))}</span></div>` : ""}
     ${q.discount ? `<div class="r ok disc"><span>Discount <span class="muted small">(${esc(q.promo.code)})</span></span><span class="num">−${NGN(q.discount)}</span></div>` : ""}
     <div class="r"><span>Delivery <span class="muted small">(${esc(q.speedLabel)})</span></span><span class="num">${q.deliveryFee === 0 && (q.lines.length || S.rxRequest) ? "Free" : NGN(q.deliveryFee)}</span></div>
     ${q.freeOver && !q.freeDelivery && q.subtotal < q.freeOver && q.speed !== "states" ? `<p class="small muted">Add ${NGN(q.freeOver - q.subtotal)} more for free delivery${esc(sameDayWhere)}.</p>` : ""}
@@ -748,7 +805,7 @@ function vBasket() {
   <div class="wrap two"><section class="panel" aria-label="Items in your basket">
     ${list.map(l => `<div class="line"><a class="thumb" href="/product/${l.p.id}" data-link tabindex="-1" aria-hidden="true">${media(l.p)}</a>
       <div style="min-width:0">${link("/product/" + l.p.id, esc(l.p.name), "linkbtn dark")}<div class="muted small">${l.unit.n > 1 ? `<b>${esc(l.unit.label)}</b> · ${l.unit.n} × ${esc(l.p.pack)} · ${NGN(l.unit.price)} each ${esc(l.unit.label.toLowerCase())}` : `${esc(l.p.pack)} · ${NGN(l.unit.price)} each`}</div><div style="margin-top:.35rem">${tag(l.p)}</div></div>
-      ${l.p.out ? `<div class="right"><span class="tag bad">Out of stock</span>` : `<div class="right"><b class="num">${NGN(l.unit.price * l.q)}</b>`}
+      ${l.p.out ? `<div class="right"><span class="tag bad">Out of stock</span>` : `<div class="right"><b class="num">${NGN(l.unit.price * l.q)}</b>${l.unit.was ? `<s class="was small num"><span class="sr">Was </span>${NGN(l.unit.was * l.q)}</s>` : ""}`}
         <div class="qty" role="group" aria-label="Quantity of ${esc(l.p.name)}"><button type="button" data-lineqty="${l.key}" data-d="-1" aria-label="Decrease">−</button><span class="num" aria-live="polite">${l.q}</span><button type="button" data-lineqty="${l.key}" data-d="1" aria-label="Increase">+</button></div>
         <button class="rm" type="button" data-remove="${l.key}" aria-label="Remove ${esc(l.p.name)}">Remove</button></div></div>`).join("")}
     ${S.rxRequest ? `<div class="line"><div class="thumb rxthumb" aria-hidden="true">℞</div><div><b>Prescription request</b><div class="muted small">Our pharmacist will add the medicines on your prescription and confirm the price.</div></div><div class="right"><button class="rm" type="button" data-rxreq-remove>Remove</button></div></div>` : ""}
@@ -2659,7 +2716,7 @@ function pageMeta() {
         ld: rx || p.age ? null : { "@context": "https://schema.org", "@type": "Product", name: p.name, description: p.use, sku: p.id, category: cat(p.cat).name,
           brand: { "@type": "Brand", name: p.brand === "Generic" ? "Synako Pharmacy" : p.brand },
           image: p.photo ? `${SITE_URL}/${p.photo}` : undefined,
-          offers: { "@type": "Offer", price: String(p.price), priceCurrency: CFG.site.currency, availability: "https://schema.org/InStock", url: `${SITE_URL}/product/${p.id}`, seller: { "@type": "Organization", name: B.name } } } };
+          offers: { "@type": "Offer", price: String(nowPrice(p)), priceCurrency: CFG.site.currency, availability: "https://schema.org/InStock", url: `${SITE_URL}/product/${p.id}`, seller: { "@type": "Organization", name: B.name } } } };
     }
     case "controlled": return { title: "Controlled medicines", desc: "Controlled medicines are not sold online. How to collect one from Synako Pharmacy in store with your original prescription and photo ID." };
     case "rx": return { title: "Send a prescription", desc: "Upload a valid prescription online. Synako's pharmacist checks it, and you pay only once it's approved." };
@@ -2763,7 +2820,7 @@ document.addEventListener("error", e => { const t = e.target; if (t.tagName === 
 function addToCart(id, q, u) {
   const p = prod(id); u = u || "1";
   if (p.age && !ageOK()) { go("/product/" + id); return; }
-  const unit = PR.unitOf(p, u), max = PR.maxQty(p, unit);
+  const unit = U(p, u), max = PR.maxQty(p, unit);
   const l = S.cart.find(x => x.id === id && x.u === u);
   if (l) l.q = Math.min(max, l.q + q); else S.cart.push({ id, q: Math.min(max, q), u });
   saveCart();
@@ -2959,8 +3016,8 @@ function reorder() {
   let added = 0, skipped = 0;
   o.items.forEach(i => {
     const p = prod(i.id), u = i.unit || "1";
-    if (!p || p.out || !PR.unitOf(p, u) || (p.age && !ageOK())) { if (i.id !== "rx-request") skipped++; return; }
-    const l = S.cart.find(x => x.id === p.id && x.u === u), max = PR.maxQty(p, PR.unitOf(p, u));
+    if (!p || p.out || !U(p, u) || (p.age && !ageOK())) { if (i.id !== "rx-request") skipped++; return; }
+    const l = S.cart.find(x => x.id === p.id && x.u === u), max = PR.maxQty(p, U(p, u));
     if (l) l.q = Math.min(max, l.q + i.qty); else S.cart.push({ id: p.id, q: Math.min(max, i.qty), u });
     added++;
   });
@@ -3032,8 +3089,8 @@ document.addEventListener("click", e => {
   if ("app" in d) { toast("The Synako app is coming soon. You can order on this website from any phone in the meantime."); return; }
   if (d.tab) { S.tab = d.tab; render(); const nt = $(`#tab-${d.tab}`); if (nt) nt.focus(); return; }
   if (d.add) { addToCart(d.add, d.withqty ? S.qty : 1, d.withqty ? S.unit : "1"); return; }
-  if (d.qty) { const p = prod(S.product); S.qty = Math.max(1, Math.min(PR.maxQty(p, PR.unitOf(p, S.unit) || p.units[0]), S.qty + Number(d.qty))); $("#qty-val").textContent = S.qty; $("#buy-total").innerHTML = buyTotal(p); return; }
-  if (d.lineqty) { const l = S.cart.find(x => lineKey(x) === d.lineqty); if (l) { const p = prod(l.id); l.q = Math.max(1, Math.min(PR.maxQty(p, PR.unitOf(p, l.u)), l.q + Number(d.d))); saveCart(); } render(); return; }
+  if (d.qty) { const p = prod(S.product); S.qty = Math.max(1, Math.min(PR.maxQty(p, U(p, S.unit) || p.units[0]), S.qty + Number(d.qty))); $("#qty-val").textContent = S.qty; $("#buy-total").innerHTML = buyTotal(p); return; }
+  if (d.lineqty) { const l = S.cart.find(x => lineKey(x) === d.lineqty); if (l) { const p = prod(l.id); l.q = Math.max(1, Math.min(PR.maxQty(p, U(p, l.u)), l.q + Number(d.d))); saveCart(); } render(); return; }
   if (d.remove) { S.cart = S.cart.filter(x => lineKey(x) !== d.remove); saveCart(); render(); toast("Removed from your basket."); return; }
   if ("share" in d) { shareProduct(); return; }
   if ("jshare" in d) { shareJournal(); return; }
@@ -3304,7 +3361,8 @@ document.addEventListener("submit", async e => {
 async function placeOrder() {
   const F = S.form, rx = hasRx();
   const payload = {
-    items: S.cart.map(l => ({ id: l.id, q: l.q })), rxRequest: S.rxRequest, consent: !!F.consent,
+    // u = unit (single, dozen, carton…): without it the server prices a single pack
+    items: S.cart.map(l => ({ id: l.id, q: l.q, u: l.u })), rxRequest: S.rxRequest, consent: !!F.consent,
     customer: { name: F.name, phone: F.phone, email: F.email, dob: F.dob },
     delivery: { state: F.state, city: F.city, addr: F.addr, landmark: F.landmark, note: F.note, speed: F.speed }, promo: F.promo || "",
     prescription: rx ? { pname: F.pname, preg: F.preg, pphone: F.pphone, pclinic: F.pclinic, pdate: F.pdate, allergies: F.allergies, file: F.rxfile } : undefined

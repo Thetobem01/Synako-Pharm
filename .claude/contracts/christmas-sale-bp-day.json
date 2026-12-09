@@ -1,0 +1,61 @@
+{
+  "task_id": "christmas-sale-bp-day",
+  "goal": "Add a Christmas & New Year sale (15% off Provisions & beverages, Personal care, and Wines & spirits, ending Wed 6 Jan 2027 23:59:59 WAT) that the server charges as well as shows, plus a Free BP-check Day announcement (Sun 10 Jan 2027, special opening, in store, a free gift pack worth N5,000 for each person checked).",
+  "branch": "agent/christmas-sale-bp-day",
+  "base": "main@a456129",
+  "can_read": [
+    "**"
+  ],
+  "can_write": [
+    "js/config.js",
+    "js/pricing.js",
+    "js/app.js",
+    "css/styles.css",
+    "tests/pricing.test.mjs",
+    "tests/promo.test.mjs",
+    ".claude/contracts/christmas-sale-bp-day.json",
+    ".claude/receipts/receipt-christmas-sale-bp-day.json",
+    ".claude/state/decision_ledger.jsonl"
+  ],
+  "never_touch": [
+    ".env*",
+    "vercel.json",
+    ".github/workflows/**",
+    ".claude/settings*.json",
+    ".claude/hooks/**",
+    ".githooks/**",
+    "api/**",
+    "js/data.js",
+    "js/pos.js",
+    "package.json"
+  ],
+  "design": [
+    "Offers live in js/config.js under offers.sale and offers.bpDay (cfg.promos is already used for promo codes), so dates and % are changed in one place.",
+    "js/pricing.js gains saleFor(cfg, product, date) and applies it inside unitOf, so the browser and the server price from the same code, checked at the moment of each quote (the server caches the catalogue, so the sale can't be baked into js/data.js).",
+    "Sale applies to every unit (single and bulk) in the listed departments, rounded to the nearest N10 (N50 would distort cheap items, e.g. N200 -> N150 = 25% off), never to anything that isn't general retail (cls 'gen'), even if a medicine department is listed by mistake.",
+    "Home page: a 'Christmas & New Year sale' section with sale products and an end date, and a Free BP-check Day section. Both hide themselves automatically after their dates.",
+    "Shop: sale prices show as the new price with the old one struck through in red; a /products/sale listing."
+  ],
+  "done_when": [
+    "npm run check -> exit 0",
+    "npm test -> exit 0, all pass (existing 76+ plus new sale tests: inside/outside window, 6 Jan 23:59:59 vs 7 Jan 00:00 WAT, bulk units, pom/otc never discounted, server quote equals displayed price)",
+    "Screenshots of home, sale listing and basket at 1440px and 390px, no horizontal scroll",
+    "Independent reviewer verdict APPROVED (js/pricing.js is high-stakes)"
+  ],
+  "open_questions_for_tobe": [
+    "Sale start: from the moment it goes live (default) or a set date?",
+    "Till (in-store /pos): sale online only (default), or the counter too? The till is a separate high-stakes file and would be its own change.",
+    "Gift pack: 'one per person, while stocks last'? I won't print conditions you haven't confirmed.",
+    "Please ask your superintendent pharmacist to confirm a free gift with a BP check is fine under PCN advertising rules. A gift tied to a health service can count as an inducement. This is not legal advice."
+  ],
+  "budget": {
+    "max_turns": 20
+  },
+  "answers_from_tobe": {
+    "go": "2026-12-08",
+    "sale_start": "from going live (default)",
+    "till": "online only (default)",
+    "gift_conditions": "none printed (not confirmed)",
+    "bp_day": "Sunday 10 Jan 2027, special opening; hours not yet given, so the usual 07:30-18:00 is a placeholder in js/config.js"
+  }
+}

@@ -4,3 +4,7 @@
 {"t":"2026-11-07T02:14Z","task":"harness-setup","decision":"Guard also protects .claude/hooks, settings and .githooks","why":"An agent must not be able to switch off its own guard rails"}
 {"t":"2026-11-07T02:15Z","task":"harness-setup","decision":"Harness folders and CLAUDE.md added to .vercelignore","why":"Otherwise Vercel would serve receipts and rules publicly"}
 {"t":"2026-11-07T02:16Z","task":"harness-setup","decision":"Compliance rule reworded for NEPP","why":"Project notes say an integration point is marked, but no NEPP marker exists on main"}
+{"task":"christmas-sale-bp-day","decision":"Sale lives in cfg.offers.sale and is applied per quote in js/pricing.js unitOf, not baked into js/data.js","why":"the server caches the catalogue, so a baked-in sale would outlive its end date"}
+{"task":"christmas-sale-bp-day","decision":"Sale prices round to the nearest N10 (not N50), never below N10; percent over 90 and non-list depts disable the sale","why":"N50 rounding distorts cheap items; guards against config typos (reviewer)"}
+{"task":"christmas-sale-bp-day","decision":"Fixed checkout sending items without the unit id","why":"reviewer found bulk packs charged as single packs (bug already on main)"}
+{"task":"christmas-sale-bp-day","decision":"BP-check Day is Sun 10 Jan 2027 (special opening) with placeholder hours 07:30-18:00","why":"Tobe chose the Sunday after I flagged 10 Jan isn't a Saturday; hours not yet given"}

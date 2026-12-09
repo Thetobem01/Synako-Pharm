@@ -24,20 +24,41 @@
   /* Most of one line a customer can order online: prescription medicines are limited per order,
      single packs up to a box-load, wholesale units (dozens, cartons, cases) up to a truck-load */
   function maxQty(p, unit) { return p.cls === "pom" ? 10 : unit.n > 1 ? 100 : 50; }
-  function unitOf(p, u) { return (p.units || [{ id: "1", n: 1, label: "Single", price: p.price }]).find(x => x.id === String(u || "1")); }
+  /* Seasonal sale from cfg.offers.sale: { name, percent, depts: [...], starts, ends } (ISO times with offset).
+     Only general retail (cls "gen") is ever discounted: never pharmacy or prescription medicines,
+     even if a medicine department is listed by mistake. Returns the sale, or null. */
+  function saleFor(cfg, p, date) {
+    const s = cfg && cfg.offers && cfg.offers.sale, pct = s && Number(s.percent);
+    if (!s || !p || p.cls !== "gen" || !(pct > 0 && pct <= 90) || !Array.isArray(s.depts) || !s.depts.includes(p.dept)) return null; // over 90% is treated as a typo
+    const t = (date || new Date()).getTime();
+    if (s.starts && !(t >= Date.parse(s.starts))) return null;
+    if (!s.ends || !(t <= Date.parse(s.ends))) return null; // a sale must have a valid end time
+    return s;
+  }
+  /* Sale price: percent off, to the nearest ₦10, never more than the usual price and never below ₦10 */
+  const salePrice = (price, pct) => Math.min(price, Math.max(10, Math.round(price * (1 - pct / 100) / 10) * 10));
+
+  /* The unit a customer buys. With cfg, any running sale is applied (price = sale price, was = usual price);
+     without cfg (the till), the usual catalogue price. */
+  function unitOf(p, u, cfg, date) {
+    const unit = (p.units || [{ id: "1", n: 1, label: "Single", price: p.price }]).find(x => x.id === String(u || "1"));
+    const s = unit && cfg && saleFor(cfg, p, date);
+    return s ? Object.assign({}, unit, { price: salePrice(unit.price, Number(s.percent)), was: unit.price, salePct: Number(s.percent) }) : unit;
+  }
 
   /* input: { items: [{id, q, u}], state, speed }   u = unit id: "1" single, or a bulk count such as "12"
      returns lines, subtotal, delivery options with availability, chosen speed, fee and total */
   function quote(input, cfg, P, date) {
     const d = cfg.delivery, lines = [], seen = {}, unavailable = [];
     (input.items || []).slice(0, (cfg.orders && cfg.orders.maxLines) || 60).forEach(it => {
-      const p = P.find(x => x.id === (it && it.id)), unit = p && unitOf(p, it.u);
+      const p = P.find(x => x.id === (it && it.id)), unit = p && unitOf(p, it.u, cfg, date);
       if (!unit || seen[p.id + "|" + unit.id]) return; // unknown products or units, and repeats, are dropped
       seen[p.id + "|" + unit.id] = 1;
       if (p.out) { unavailable.push(p.name); return; } // out of stock: never charged
       const q = Math.max(1, Math.min(maxQty(p, unit), parseInt(it.q, 10) || 1));
       lines.push({ id: p.id, unit: unit.id, n: unit.n, unitLabel: unit.n > 1 ? `${unit.label} (${unit.n} × ${p.pack})` : p.pack,
-        name: unit.n > 1 ? `${p.name} · ${unit.label} of ${unit.n}` : p.name, cls: p.cls, age: p.age || 0, price: unit.price, qty: q, total: money(unit.price * q) });
+        name: unit.n > 1 ? `${p.name} · ${unit.label} of ${unit.n}` : p.name, cls: p.cls, age: p.age || 0, price: unit.price, qty: q, total: money(unit.price * q),
+        ...(unit.was ? { was: unit.was, salePct: unit.salePct } : {}) });
     });
     const subtotal = money(lines.reduce((s, l) => s + l.total, 0));
     const c = clock(cfg, date), today = cfg.hours.open[c.day];
@@ -99,5 +120,5 @@
   }
   function fmt12(s) { const [h, m] = s.split(":").map(Number); return `${((h + 11) % 12) + 1}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`; }
 
-  root.SYNAKO_PRICING = { quote, clock, isOpen, fmt12, fmtMoney, unitOf, maxQty };
+  root.SYNAKO_PRICING = { quote, clock, isOpen, fmt12, fmtMoney, unitOf, maxQty, saleFor, salePrice };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -68,6 +68,26 @@
     promos: {
       // WELCOME10: { percent: 10, minSpend: 5000, expires: "2026-12-31", label: "10% off your first order" },
     },
+    /* Seasonal offers shown on the website. Times are Nigeria time (+01:00). Each one hides itself after it ends.
+       sale: percent off every pack in the listed departments, charged by the server too (online only, not the till).
+             Only general retail is ever discounted: medicines are never on sale, even if listed here.
+             starts "" = from when it goes live. Set sale: null to switch it off.
+       bpDay: a free in-store health event, shown on the home page until the day ends. Set bpDay: null to remove it. */
+    offers: {
+      sale: {
+        name: "Christmas & New Year sale",
+        percent: 15,
+        depts: ["provisions", "personal-care", "wines"],
+        starts: "",
+        ends: "2027-01-06T23:59:59+01:00"
+      },
+      bpDay: {
+        name: "Free BP-check Day",
+        date: "2027-01-10",       // Sunday: a special opening for the day (the pharmacy is usually closed on Sundays)
+        from: "07:30", to: "18:00", // hours for the day, 24h Nigeria time. Change these to the special opening hours
+        gift: 5000                // ₦ value of the free gift pack for each person checked
+      }
+    },
     orders: {
       paused: "",                 // to stop online orders for a while, write the reason here, e.g. "We're closed for the public holiday and back on Tuesday." Leave "" to take orders.
       maxOnlineTotal: 10000000,   // ₦ — larger orders are asked to request a trade quote instead of paying online

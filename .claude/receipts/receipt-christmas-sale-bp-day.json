@@ -1,0 +1,57 @@
+{
+  "task_id": "christmas-sale-bp-day",
+  "branch": "agent/christmas-sale-bp-day",
+  "base": "main@a456129",
+  "verdict": "APPROVED",
+  "created": "2026-12-08T22:05Z",
+  "commands": [
+    {
+      "cmd": "npm run check",
+      "exit": 0
+    },
+    {
+      "cmd": "npm test",
+      "exit": 0,
+      "tests": 89,
+      "pass": 89,
+      "fail": 0
+    },
+    {
+      "cmd": "Playwright screenshots / , /products/sale, /product/lipton, /basket at 1440px and 390px",
+      "exit": 0,
+      "overflow": "none",
+      "page_errors": 0
+    }
+  ],
+  "scope_check": "git diff --cached --name-only: all files inside can_write",
+  "reviewer": {
+    "verdict": "APPROVED",
+    "rounds": 3,
+    "evidence": [
+      "npm run check exit 0; npm test exit 0, 89/89",
+      "real UI checkout on dev server (PAYSTACK_MOCK=1): Pears dozen + single kept, order 201, total N19,690, pay-start 1,969,000 kobo (x100 once), mock payment completed",
+      "probes: shown == charged for all 105 sale units; full price 1 ms after end; no medicine discounted under bad config; catalogue unmutated after 50 quotes; promo discount <= subtotal; client price fields ignored; till prices unchanged"
+    ],
+    "rejections_fixed": [
+      "round 1: checkout dropped the unit id, so bulk packs were charged as singles (bug already on main)",
+      "round 2: my inline comment swallowed consent: !!F.consent, which would have blocked every checkout"
+    ]
+  },
+  "known_gaps": [
+    "api/orders.js does not save was/salePct on order lines, so the desk, receipts and history can't show a line was on sale (api/ outside this contract)",
+    "The desk's 'Price differs from website' view compares against catalogue prices, so during the sale it quotes the usual website price",
+    "The browser decides 'on sale' by its own clock: a page left open past the end, or a wrong phone clock, can show the sale price while the server charges full price",
+    "BP-check Day hours are a placeholder (07:30-18:00) until Tobe gives the special Sunday opening hours",
+    "Gift pack with a BP check: superintendent pharmacist to confirm against PCN advertising rules (not legal advice)",
+    "Sale is online only; the till keeps catalogue prices"
+  ],
+  "files": {
+    ".claude/contracts/christmas-sale-bp-day.json": "02c652ade47a765c52aa9625b17247059c2fd512a861d9268c050200b5d52c74",
+    ".claude/state/decision_ledger.jsonl": "14efadc745ed1f109ded36320cebe6c7983d3fd8cd8f9eae8e16e201d01be05d",
+    "css/styles.css": "bbcfc075b450ec85a3e0cb2ebf1a081ed5eba1906bd8591e7bc66bfd2b424ea4",
+    "js/app.js": "3066cd6bd43d4df4bb51ea2bb92e0c4633779e5045aa50c7d49e767226052323",
+    "js/config.js": "be6a4a171661e82ffb0cd119423fcdd68da872095a43fc85095e6d9a9cee5c15",
+    "js/pricing.js": "95299546ffea7e4d1709157f8d272f8c45c923e821ac2401c9bed9c5549bd79e",
+    "tests/promo.test.mjs": "a0f1dc73122a84eaea4d9bd6c55d6293f2a15089f2195ac63474b19a9a80da51"
+  }
+}

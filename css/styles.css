@@ -2135,3 +2135,46 @@ select::-ms-expand { display: none; }
 @media (max-width: 1024px) { .team-grid { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .team-grid .f, .team-roles, .pwform { padding: var(--sp-4); } .team-head { padding: var(--sp-4); } }
 .jtable th { white-space: nowrap; }
+
+/* ==========================================================================
+   Seasonal offers (cfg.offers): Christmas & New Year sale, Free BP-check Day
+   ========================================================================== */
+#shell-customer .sale-tag { display: inline-block; margin-left: .45rem; padding: .1rem .45rem; border-radius: 999px; background: var(--discount-red); color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .02em; vertical-align: .15em; }
+#shell-customer .sale-note { margin: .35rem 0 0; color: var(--discount-red); font-weight: 600; }
+#shell-customer .notice.sale { background: #fbe9e7; border-color: transparent; color: #5c140f; }
+#shell-customer .notice.sale b { color: var(--discount-red); }
+#shell-customer .unit-p .was { margin-left: .3rem; font-weight: 400; }
+#shell-customer .line .right .was { display: block; text-align: right; }
+
+/* Sale: pale clay field with the discount in red */
+#shell-customer .salefield { background: var(--dp-color-warm-field); border-radius: var(--dp-radius-panel); padding: clamp(1.75rem, 4.5vw, 3.5rem) var(--dp-spacing-panel-inline); }
+#shell-customer .sale-head { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem 2.5rem; flex-wrap: wrap; margin-bottom: clamp(1.5rem, 3vw, 2.25rem); }
+#shell-customer .sale-head > div { max-width: 640px; }
+#shell-customer .salefield .eyebrow { color: #5a2e08; }
+#shell-customer .salefield h2 { margin: .35rem 0 .6rem; }
+#shell-customer .salefield .shead-intro { color: #4a2a12; margin: 0; }
+#shell-customer .sale-pct { color: var(--discount-red); font-style: italic; }
+#shell-customer .salefield .pcard { background: #fff; border-color: transparent; }
+#shell-customer .salefield .pcard:hover { border-color: var(--ink); }
+
+/* BP-check Day: pale-blue panel with a calendar date */
+#shell-customer .bpfield { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; background: var(--dp-color-panel); border-radius: var(--dp-radius-panel); padding: clamp(1.75rem, 4.5vw, 3.5rem) var(--dp-spacing-panel-inline); overflow: hidden; }
+#shell-customer .bp-date { display: grid; justify-items: center; align-content: center; gap: .15rem; width: clamp(130px, 16vw, 190px); aspect-ratio: 1 / 1.1; margin: 0; border-radius: 999px 999px 26px 26px; background: var(--ink); color: var(--dp-color-ground); text-align: center; }
+#shell-customer .bp-date span { font-size: var(--dp-typography-label); font-weight: 600; letter-spacing: var(--dp-typography-label-tracking); text-transform: uppercase; color: #c8d3e6; }
+#shell-customer .bp-date b { font-family: var(--dp-typography-display); font-weight: 400; font-size: clamp(3.5rem, 2.4rem + 3vw, 5.25rem); line-height: .95; }
+#shell-customer .bp-copy h2 { margin: .35rem 0 .6rem; }
+#shell-customer .bp-copy .shead-intro { margin: 0 0 1.1rem; max-width: 36em; }
+#shell-customer .bp-facts { display: grid; gap: .6rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+#shell-customer .bp-facts li { display: flex; gap: .6rem; align-items: flex-start; color: var(--ink-2); }
+#shell-customer .bp-facts .ic { flex: none; margin-top: .2rem; color: var(--ink); }
+#shell-customer .bp-gift { padding: .75rem 1rem; border-radius: 16px; background: #fff; color: var(--ink) !important; }
+#shell-customer .bp-gift .ic { color: var(--discount-red) !important; }
+#shell-customer .bp-ic { position: absolute; right: clamp(1rem, 3vw, 2.5rem); top: clamp(1rem, 3vw, 2rem); color: var(--dp-color-ornament-line); }
+#shell-customer .bp-ic .ic { width: 44px; height: 44px; stroke-width: 1; }
+@media (max-width: 640px) {
+  #shell-customer .bpfield { grid-template-columns: 1fr; }
+  #shell-customer .bp-date { width: 120px; }
+  #shell-customer .sale-head .btn { width: 100%; }
+  #shell-customer .salefield, #shell-customer .bpfield { border-radius: var(--dp-radius-panel-narrow); padding: 1.75rem 1.1rem; }
+}
+#shell-customer .summary .r .num { white-space: nowrap; }

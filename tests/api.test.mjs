@@ -635,3 +635,15 @@ test("the upload link only works for orders waiting for a prescription", async (
   assert.equal(r.status, 409);
   assert.equal((await api("orders", { body: { action: "rx-upload", id: "SYN-NOPE", phone: "4567", prescription: rxDetails }, headers: ip(44) })).status, 404);
 });
+
+test("every new order texts the shop's phone (STAFF_SMS), with no customer details in the text", async () => {
+  const placed = await api("orders", { body: { items: [{ id: "para", q: 1 }], customer, delivery, consent: true }, headers: ip(60) });
+  assert.equal(placed.status, 201);
+  assert.equal(placed.json.order.status, "awaiting_payment", "a plain, unpaid order");
+  const token = (await api("staff/login", { body: { password: "desk" }, headers: ip(61) })).json.token;
+  const full = (await api(`staff/order?id=${placed.json.order.id}`, { token })).json.order;
+  const sms = full.history.filter(h => h.internal && /^SMS to staff/.test(h.m));
+  assert.equal(sms.length, 1, "one text to the shop for the new order");
+  assert.match(sms[0].m, /sent$/);
+  assert.ok(!sms[0].m.includes("Ada"), "the customer's name stays out of the text record");
+});

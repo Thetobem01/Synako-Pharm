@@ -21,7 +21,8 @@
       state: "Ondo State",
       phone: "0805 555 9290",     // pharmacist line (shown in the top bar and on receipts)
       phone2: "+44 7928 085848",  // second line, shown on the contact page and in the footer; "" to hide
-      whatsapp: "",               // WhatsApp number
+      whatsapp: "+44 7928 085848", // WhatsApp number for orders. TEST: Tobe's UK number while WhatsApp ordering is tried out; replace with the Nigerian ordering number (e.g. "0803 000 0000") before launch. Write a non-Nigerian number with its + country code; a number starting 0 is read as Nigerian
+      whatsappCommunity: "https://chat.whatsapp.com/KLOuaFk8tSWB2tZXHcrHex", // invite link to the Synako WhatsApp Community (announcements); "" to hide
       email: "thetobem@gmail.com", // shown to customers and used as the reply-to address on order emails
       instagram: "",              // full URL
       facebook: ""                // full URL

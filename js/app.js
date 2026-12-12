@@ -212,7 +212,7 @@ const demo = (() => {
   const id = p => (p || "SYN") + "-" + Math.random().toString(36).slice(2, 8).toUpperCase();
   const log = (o, m, internal) => o.history.push({ t: new Date().toISOString(), m, internal: !!internal });
   const pub = o => ({ id: o.id, createdAt: o.createdAt, status: o.status, statusLabel: LBL[o.status], rx: o.rx, rxRequest: o.rxRequest, items: o.items, subtotal: o.subtotal, deliveryFee: o.deliveryFee, total: o.total, priced: o.priced,
-    delivery: o.delivery, note: ["info_needed", "rejected"].includes(o.status) ? o.note : "", canPay: ["awaiting_payment", "approved_awaiting_payment"].includes(o.status) && o.priced, history: o.history.filter(h => !h.internal) });
+    delivery: o.delivery, note: ["info_needed", "rejected"].includes(o.status) ? o.note : "", canPay: ["awaiting_payment", "approved_awaiting_payment"].includes(o.status) && o.priced, history: o.history.filter(h => !h.internal), needsRx: !!o.rx && !o.file && o.status === "info_needed", customer: { name: o.customer.name } });
   const full = o => Object.assign({}, o, { statusLabel: LBL[o.status], actions: NEXT[o.status] || [] });
   const wait = v => new Promise(r => setTimeout(() => r(v), 250));
   function make(b) {
@@ -231,6 +231,13 @@ const demo = (() => {
   const find = (oid, phone) => { const o = orders.get(String(oid).toUpperCase()); if (!o || String(o.customer.phone).replace(/\D/g, "").slice(-4) !== String(phone).replace(/\D/g, "").slice(-4)) throw new Error("We can't find an order with that number and phone."); return o; };
   return {
     createOrder: b => wait({ order: pub(make(b)) }),
+    staffCreate: b => { // a WhatsApp or phone order keyed in on the desk: a prescription order waits for the customer's upload
+      const o = make(Object.assign({}, b, { prescription: { file: null } })); o.channel = b.channel || "whatsapp"; o.history = [];
+      log(o, `Order placed for the customer on ${{ whatsapp: "WhatsApp", phone: "phone", walkin: "in the shop" }[o.channel] || "WhatsApp"}`); log(o, "Keyed in on the desk · demo", true);
+      if (o.rx) { o.status = "info_needed"; o.prescriber = null; o.file = null; o.hasFile = false; o.note = "Please upload your prescription on this page."; log(o, "Waiting for the customer to upload their prescription"); }
+      return wait({ order: full(o) });
+    },
+    rxUpload: (oid, phone, p) => { const o = find(oid, phone); o.prescriber = p; o.file = p.file; o.hasFile = true; o.status = "pending_review"; o.note = ""; log(o, "Prescription uploaded by the customer · waiting for pharmacist review"); return wait({ order: pub(o) }); },
     getOrder: (oid, phone) => wait({ order: pub(find(oid, phone)) }),
     payStart: (oid, phone) => { const o = find(oid, phone); return wait({ reference: o.id + "-1", amount: Math.round(o.total * 100), email: o.customer.email, mock: true }); },
     payVerify: ref => { const o = orders.get(ref.replace(/-\d+$/, "")); o.status = "paid"; log(o, "Payment received · demo (no money taken)"); return wait({ order: pub(o) }); },
@@ -270,6 +277,8 @@ const api = {
   staffList: t => DEMO ? demo.staffList(t) : call("staff/orders", { token: t }),
   staffOrder: (t, id) => DEMO ? demo.staffOrder(t, id) : call("staff/order?id=" + encodeURIComponent(id), { token: t }),
   staffAct: (t, b) => DEMO ? demo.staffAct(t, b) : call("staff/order", { method: "POST", body: b, token: t }),
+  staffCreate: (t, b) => DEMO ? demo.staffCreate(b) : call("staff/order", { method: "POST", body: Object.assign({ action: "create" }, b), token: t }),
+  rxUpload: (id, phone, prescription) => DEMO ? demo.rxUpload(id, phone, prescription) : call("orders", { method: "POST", body: { action: "rx-upload", id, phone, prescription } }),
   emailReceipt: (id, phone) => DEMO ? new Promise(ok => setTimeout(() => ok({ ok: true, to: "you@…" }), 250)) : call("order", { method: "POST", body: { id, phone, action: "email-receipt" } }),
   journal: () => DEMO ? Promise.resolve({ posts: J.merge(jDemo).filter(p => J.isLive(p, jToday())) }) : call("requests"),
   journalAct: (t, b) => DEMO ? demoJournal(b) : call("staff/orders", { method: "POST", body: b, token: t }),
@@ -425,10 +434,17 @@ function sectionHead(id, eyebrow, title, intro, more, center) {
 
 /* WhatsApp link to the pharmacy with a ready-written message (only when a number is set in config) */
 function waLink(text) {
-  if (!has(B.whatsapp)) return "";
-  let n = String(B.whatsapp).replace(/\D/g, "");
-  if (n.startsWith("0")) n = "234" + n.slice(1);
-  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+  return has(B.whatsapp) ? waTo(B.whatsapp, text) : "";
+}
+/* The WhatsApp Community invite (announcements), only if it really is a WhatsApp invite link */
+const communityLink = () => /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/.test(String(B.whatsappCommunity || "").trim()) ? String(B.whatsappCommunity).trim() : "";
+/* Floating chat button: names the product on a product page; hidden where it would get in the way */
+function waFab() {
+  const el = $("#wa-fab"); if (!el) return;
+  const p = S.view === "product" && S.product ? prod(S.product) : null;
+  const href = waLink(p ? `Hello Synako, I'd like to order ${p.name} (${p.pack}): ${SITE_URL}/product/${p.id}` : "Hello Synako, I'd like to order.");
+  const hide = !href || ["checkout", "basket"].includes(S.view);
+  el.hidden = hide; if (!hide) el.href = href;
 }
 /* "Open now · until 6pm" / "Closed · opens Mon 7:30am" from the opening hours */
 function openStatus() {
@@ -918,6 +934,44 @@ async function loadTrack(phone) {
   } catch (e) { S.track = null; S.trackErr = e.message; }
   if (S.view === "track") render();
 }
+/* Prescription upload for an order keyed in from WhatsApp or phone: the photo comes here, never into a chat */
+function rxUploadForm(o) {
+  const u = S.rxUp || {}, v = k => esc(u[k] || "");
+  return `<form class="f notice rx rxup" id="rxupform" novalidate aria-busy="${!!u.busy}"><b>Please upload your prescription</b>
+    <span>Our pharmacist checks it before you pay. Please don't send it in WhatsApp: it's safer here.</span>
+    <div class="drop"><label for="rxu-file"><b>Photo or scan of the prescription</b></label><span class="muted small" id="rxu-hint">JPG, PNG or PDF, with all four corners visible.</span>
+      <input id="rxu-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-describedby="rxu-hint" ${u.file ? "" : "required"}>
+      <span role="status">${u.file ? `<span class="tag ok">Attached: ${esc(u.file.name)}</span>` : ""}</span></div>
+    <div class="row2"><label for="rxu-pn">Prescriber name<input id="rxu-pn" name="pname" required value="${v("pname")}"></label><label for="rxu-reg">Registration number<input id="rxu-reg" name="preg" required value="${v("preg")}"></label></div>
+    <div class="row2"><label for="rxu-ph">Prescriber phone<input id="rxu-ph" name="pphone" type="tel" required value="${v("pphone")}"></label><label for="rxu-date">Date issued<input id="rxu-date" name="pdate" type="date" required value="${v("pdate")}"></label></div>
+    <label for="rxu-clinic">Clinic or hospital address in Nigeria<input id="rxu-clinic" name="pclinic" required value="${v("pclinic")}"></label>
+    <label for="rxu-allg">Allergies or other medicines you take<span class="hint">Optional.</span><textarea id="rxu-allg" name="allergies" rows="2">${v("allergies")}</textarea></label>
+    ${u.err ? alertBox(u.err) : ""}
+    <div><button class="btn btn-primary" type="submit" ${u.busy ? "disabled" : ""}>${u.busy ? "Uploading…" : "Send to the pharmacist"}</button></div></form>`;
+}
+async function rxUploadSubmit(f) {
+  const u = S.rxUp || (S.rxUp = {});
+  ["pname", "preg", "pphone", "pdate", "pclinic", "allergies"].forEach(k => { if (f[k]) u[k] = f[k].value; });
+  if (u.file) f.querySelector("#rxu-file").required = false;
+  if (!f.reportValidity()) return;
+  const m = (Date.now() - new Date(u.pdate)) / (30.44 * 864e5);
+  if (m > 6 || m < 0) { u.err = "Prescriptions are valid for 6 months from the date issued. Please upload a current one."; return render(); }
+  if (!u.file) { u.err = "Please attach a photo or scan of the prescription."; return render(); }
+  u.busy = true; u.err = ""; render();
+  try {
+    const r = await api.rxUpload(S.trackId, phoneFor(S.trackId), { pname: u.pname, preg: u.preg, pphone: u.pphone, pclinic: u.pclinic, pdate: u.pdate, allergies: u.allergies, file: u.file });
+    S.track = r.order; S.rxUp = null; toast("Thank you. Your prescription is with our pharmacist.");
+  } catch (e) { u.err = e.message; u.busy = false; }
+  render();
+}
+document.addEventListener("input", e => { const t = e.target; if (t.name && t.closest && t.closest("#rxupform")) (S.rxUp || (S.rxUp = {}))[t.name] = t.value; });
+document.addEventListener("change", async e => {
+  if (e.target.id !== "rxu-file") return;
+  const file = e.target.files && e.target.files[0], u = S.rxUp || (S.rxUp = {}); if (!file) return;
+  const f = $("#rxupform"); if (f) ["pname", "preg", "pphone", "pdate", "pclinic", "allergies"].forEach(k => { if (f[k]) u[k] = f[k].value; });
+  try { u.file = await prepFile(file); u.err = ""; } catch (er) { u.file = null; u.err = er.message; }
+  render();
+});
 function vTrack() {
   const o = S.track && S.track.id === S.trackId ? S.track : null;
   const needPhone = S.trackId && !phoneFor(S.trackId) && !o;
@@ -940,9 +994,9 @@ function vTrack() {
       : needPhone ? `<div class="empty-state"><p><b>Order ${esc(S.trackId)}</b></p><p class="muted small">Enter the last 4 digits of the phone number you used to see this order.</p></div>`
       : !o ? `<p class="muted">Loading your order…</p>`
       : `<div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center"><div><div class="muted small">Order</div><h2 class="mono" style="font-size:1.4rem">${esc(o.id)}</h2><div class="muted small">Placed ${stamp(o.createdAt)}</div></div>${statusTag(o)}</div>
-        ${o.payment || PAID(o.status) ? receiptBox(o) : ""}
+        ${isPaid(o) ? receiptBox(o) : ""}
         ${o.status === "rejected" ? `<div class="notice rx"><b>We couldn't approve this prescription</b><span>${esc(o.note || "Our pharmacist will contact you to explain.")} You have not been charged.</span></div>` : ""}
-        ${o.status === "info_needed" ? `<div class="notice rx"><b>Our pharmacist needs more information</b><span>${esc(o.note || "We'll call you shortly.")}</span></div>` : ""}
+        ${o.needsRx ? rxUploadForm(o) : o.status === "info_needed" ? `<div class="notice rx"><b>Our pharmacist needs more information</b><span>${esc(o.note || "We'll call you shortly.")}</span></div>` : ""}
         ${o.status === "pending_review" ? `<div class="notice info"><b>Your prescription is with our pharmacist</b><span>Usually within an hour during opening hours (${esc(H.label)}). This page updates when it's approved.</span></div>` : ""}
         ${o.canPay ? `<div class="paybox go">${icon("card", "ic big")}<div><b>${o.status === "approved_awaiting_payment" ? "Approved! " : ""}Pay ${NGN(o.total)} to confirm your order</b><p class="small muted">Card, bank transfer or USSD through Paystack.</p></div><button class="btn btn-primary btn-lg" type="button" data-pay="${esc(o.id)}" ${S.busy ? "disabled" : ""}>${S.busy ? "Opening payment…" : "Pay now"}</button></div>` : ""}
         ${o.deliveryCode ? `<div class="notice info code-box"><b>Your delivery code: <span class="mono code">${esc(o.deliveryCode)}</span></b><span>Give this code to the rider when your order arrives${o.rider ? `. ${esc(o.rider)} is bringing it now` : ""}. Please don't share it before then.</span></div>` : ""}
@@ -952,10 +1006,10 @@ function vTrack() {
           <div class="small" style="display:grid;gap:.35rem;margin-top:.6rem">${o.items.map(i => `<div class="r"><span>${i.qty} × ${esc(i.name)}</span><span class="num">${NGN(i.total)}</span></div>`).join("")}
           ${o.discount ? `<div class="r disc"><span>Discount${o.promo ? ` (${esc(o.promo.code)})` : ""}</span><span class="num">−${NGN(o.discount)}</span></div>` : ""}
           <div class="r"><span>Delivery · ${esc(o.delivery.label)}</span><span class="num">${o.deliveryFee ? NGN(o.deliveryFee) : "Free"}</span></div><div class="r"><b>Total</b><b class="num">${NGN(o.total)}${o.priced ? "" : "+"}</b></div></div></details>
-        <div class="order-actions">${o.payment || PAID(o.status) ? "" : `<button class="btn ${o.canPay ? "btn-secondary" : "btn-primary"}" type="button" data-receipt>${icon("download", "ic sm")} Download order summary (PDF)</button>`}${o.items.some(i => prod(i.id)) ? `<button class="btn btn-secondary" type="button" data-reorder>${icon("box", "ic sm")} Order these items again</button>` : ""}</div>
+        <div class="order-actions">${isPaid(o) ? "" : `<button class="btn ${o.canPay ? "btn-secondary" : "btn-primary"}" type="button" data-receipt>${icon("download", "ic sm")} Download order summary (PDF)</button>`}${o.items.some(i => prod(i.id)) ? `<button class="btn btn-secondary" type="button" data-reorder>${icon("box", "ic sm")} Order these items again</button>` : ""}</div>
         <div><h3 style="margin-bottom:.5rem">Order record</h3><div class="audit">${o.history.slice().reverse().map(l => `<div><span>${stamp(l.t)}</span><b style="font-weight:500">${esc(l.m)}</b></div>`).join("")}</div></div>
         ${o.status === "delivered" ? `<div class="notice info jask-track"><b>How did we do?</b><span>Tell us about your order in a minute. With your permission we may share it on the Synako Journal.</span><button class="btn btn-secondary btn-sm" type="button" data-shareexp="${esc(o.id)}">${icon("chat", "ic sm")} Share your experience</button></div>` : ""}
-        ${final ? "" : `<p class="small muted">Questions? ${contactLine()}.</p>`}`}
+        ${final ? "" : `<p class="small muted">Questions? ${contactLine()}.${waLink("x") ? ` Or <a href="${esc(waLink(`Hello Synako, I have a question about my order ${o.id}.`))}" target="_blank" rel="noopener">chat with us on WhatsApp</a> about order ${esc(o.id)}.` : ""}</p>`}`}
     </section>
   </div>`;
 }
@@ -1102,7 +1156,8 @@ const CONTENT = {
       </div>
       <aside class="panel" style="display:grid;gap:.9rem;align-content:start">
         <h2 class="h3">Synako Pharmacy</h2>
-        <dl class="kv">${addressLine ? `<dt>Address</dt><dd>${esc(addressLine)}</dd>` : ""}${has(B.phone) ? `<dt>Phone</dt><dd>${phonesText()}</dd>` : ""}${has(B.whatsapp) ? `<dt>WhatsApp</dt><dd>${esc(B.whatsapp)}</dd>` : ""}${has(B.email) ? `<dt>Email</dt><dd>${esc(B.email)}</dd>` : ""}</dl>
+        <dl class="kv">${addressLine ? `<dt>Address</dt><dd>${esc(addressLine)}</dd>` : ""}${has(B.phone) ? `<dt>Phone</dt><dd>${phonesText()}</dd>` : ""}${has(B.whatsapp) ? `<dt>WhatsApp</dt><dd><a href="${esc(waLink("Hello Synako, I'd like to order."))}" target="_blank" rel="noopener">${esc(B.whatsapp)}</a></dd>` : ""}${has(B.email) ? `<dt>Email</dt><dd>${esc(B.email)}</dd>` : ""}</dl>
+        ${communityLink() ? `<p class="small"><a class="linkbtn wa-comm" href="${esc(communityLink())}" target="_blank" rel="noopener">${icon("chat", "ic sm")} Join our WhatsApp community</a><span class="muted"> for health days, new stock and opening times. To order or send a prescription, message us directly, not in the community.</span></p>` : ""}
         <h2 class="h3">Opening hours</h2>
         <dl class="kv">${hoursRows()}</dl>
         <p class="small muted">You can order online at any time. Orders placed while we're closed are handled when we open.</p>
@@ -1373,7 +1428,7 @@ function vStaff() {
   const ov = tab === "overview" ? overviewPanel(d, groups, takings, paidToday, day) : null;
   const head = `<header class="dk-head${tab === "overview" ? " is-dash" : ""}"><div><p class="dk-eyebrow">${group}</p><h1 tabindex="-1" id="dk-title">${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${tab === "overview" ? overviewActions(d, groups) : ""}</header>`;
   const body = ov ? ov.rest
-    : tab === "supply" ? supplyPanel() : tab === "stock" ? stockPanel() : tab === "requests" ? requestsPanel(d) : tab === "journal" ? journalPanel(d) : tab === "team" ? (isAdmin() ? teamPanel(d) : `<p class="muted">Only an admin can see the team.</p>`)
+    : tab === "supply" ? supplyPanel() : tab === "stock" ? stockPanel() : tab === "requests" ? requestsPanel(d) : tab === "neworder" ? newOrderPanel() : tab === "journal" ? journalPanel(d) : tab === "team" ? (isAdmin() ? teamPanel(d) : `<p class="muted">Only an admin can see the team.</p>`)
     : `<div class="desk${st.sel ? " has-sel" : ""}">
       <div class="queue-wrap">${queueTools(list)}<nav class="queue" id="queue" aria-label="Orders">${queueRows(list)}</nav></div>
       <section class="panel" aria-live="polite">${deskDetail()}</section>
@@ -1413,6 +1468,84 @@ function requestsPanel(d) {
 /* How long an order has been waiting on us: prescriptions since they arrived, paid orders since payment */
 const waitFrom = o => Date.parse(o.status === "paid" && o.paidAt ? o.paidAt : o.createdAt) || Date.now();
 const waitMins = o => (Date.now() - waitFrom(o)) / 60000;
+/* ---------- New WhatsApp / phone order: staff key in what the customer asked for ---------- */
+const noState = () => S.staff.no || (S.staff.no = { lines: [], q: "", channel: "whatsapp", state: "Ondo", rxRequest: false, done: null });
+const noQuote = n => PR.quote({ items: n.lines.map(l => ({ id: l.id, q: l.q, u: l.u })), state: n.state || "", city: n.city || "", speed: n.speed || "", rxRequest: !!n.rxRequest }, CFG, P);
+function noHits(q) { const ts = terms(q); return ts.length ? P.map(p => [p, score(p, ts)]).filter(([, sc]) => sc > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]) : []; }
+function newOrderPanel() {
+  const n = noState(), v = k => esc(n[k] || "");
+  if (n.done) { const o = n.done, wa = waTo(o.customer.phone, waUpdate(o)); return `<section class="panel no-done" style="display:grid;gap:.8rem;max-width:640px">
+    <h2 class="h3">Order ${esc(o.id)} saved</h2>
+    <p>${o.rx && !o.hasFile ? "The customer now needs to upload their prescription from their order page. Send them the link below; the order goes to <b>To review</b> once it arrives." : o.rx ? "It's in <b>To review</b> for a pharmacist." : `The customer can pay ${NGN(o.total)} from their order page. Send them the link below.`}</p>
+    <p class="small muted">${o.customer.email ? "An email went to the customer. " : ""}A text goes too once SMS is set up.</p>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap">${wa ? `<a class="btn btn-primary" href="${esc(wa)}" target="_blank" rel="noopener">${icon("chat", "ic sm")} Send the link on WhatsApp</a>` : ""}<button class="btn btn-secondary" type="button" data-noopen="${esc(o.id)}">Open the order</button><button class="btn btn-ghost" type="button" data-nonew>Key in another order</button></div></section>`; }
+  const q = noQuote(n), hits = noHits(n.q);
+  const lines = n.lines.map((l, i) => { const p = prod(l.id); if (!p) return ""; const u = U(p, l.u); return `<li class="no-line"><div><b>${esc(p.name)}</b> <span class="small muted">${esc(p.pack)}</span> ${p.cls === "pom" ? `<span class="tag rx">Prescription</span>` : ""}${p.out ? ` <span class="tag bad">Out of stock</span>` : ""}</div>
+    ${p.units.length > 1 ? `<select aria-label="Unit for ${esc(p.name)}" data-nounit="${i}">${p.units.map(x => U(p, x.id)).map(x => `<option value="${x.id}" ${x.id === (u && u.id) ? "selected" : ""}>${x.n > 1 ? esc(x.label) : "Single"} · ${NGN(x.price)}</option>`).join("")}</select>` : `<span class="small">${u ? NGN(u.price) : ""}</span>`}
+    <input type="number" min="1" max="999" value="${l.q}" aria-label="Quantity of ${esc(p.name)}" data-noqty="${i}" class="no-qty"><button class="linkbtn" type="button" data-norm="${i}">Remove</button></li>`; }).join("");
+  const rx = n.rxRequest || n.lines.some(l => prod(l.id) && prod(l.id).cls === "pom");
+  return `<form class="f panel no-form" id="noform" novalidate style="display:grid;gap:1rem;max-width:860px">
+    <fieldset><legend>How did they order?</legend><div class="no-chan">${[["whatsapp", "WhatsApp"], ["phone", "Phone call"], ["walkin", "In the shop"]].map(([k, l]) => `<label><input type="radio" name="channel" value="${k}" ${n.channel === k ? "checked" : ""} data-nof="channel"> ${l}</label>`).join("")}</div></fieldset>
+    <fieldset><legend>Customer</legend>
+      <div class="row2"><label for="no-name">Full name<input id="no-name" required value="${v("name")}" data-nof="name" autocomplete="off"></label><label for="no-phone">Phone (their WhatsApp number)<input id="no-phone" type="tel" required minlength="10" value="${v("phone")}" data-nof="phone" autocomplete="off"></label></div>
+      <div class="row2"><label for="no-dob">Date of birth<span class="hint">Medicines are for adults (18+) only.</span><input id="no-dob" type="date" required value="${v("dob")}" data-nof="dob"></label><label for="no-email">Email<span class="hint">Optional.</span><input id="no-email" type="email" value="${v("email")}" data-nof="email" autocomplete="off"></label></div></fieldset>
+    <fieldset><legend>Delivery</legend>
+      <div class="row2"><label for="no-state">State<select id="no-state" required data-nof="state">${STATES.map(x => `<option ${n.state === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label><label for="no-city">Town or LGA<input id="no-city" required value="${v("city")}" data-nof="city" autocomplete="off"></label></div>
+      <label for="no-addr">Address<input id="no-addr" required value="${v("addr")}" data-nof="addr" autocomplete="off"></label>
+      <label for="no-land">Landmark<span class="hint">Optional.</span><input id="no-land" value="${v("landmark")}" data-nof="landmark" autocomplete="off"></label>
+      ${q.options && q.options.length ? `<label for="no-speed">Delivery<select id="no-speed" data-nof="speed">${q.options.map(o => `<option value="${o.speed}" ${q.speed === o.speed ? "selected" : ""} ${o.available ? "" : "disabled"}>${esc(o.label || o.speed)}${o.fee != null ? ` · ${o.fee ? NGN(o.fee) : "Free"}` : ""}</option>`).join("")}</select></label>` : ""}</fieldset>
+    <fieldset><legend>What they want</legend>
+      <label for="no-q">Find a product<input id="no-q" type="search" value="${v("q")}" placeholder="Name, brand or what it's for" autocomplete="off"></label>
+      ${hits.length ? `<ul class="no-hits">${hits.map(p => `<li><button type="button" class="linkbtn dark" data-noadd="${esc(p.id)}">${esc(p.name)} <span class="small muted">${esc(p.pack)} · ${NGN(U(p, p.units[0].id).price)}</span>${p.cls === "pom" ? ` <span class="tag rx">Prescription</span>` : ""}</button></li>`).join("")}</ul>` : n.q ? `<p class="small muted">No products match "${v("q")}".</p>` : ""}
+      ${lines ? `<ul class="no-lines">${lines}</ul>` : `<p class="small muted">No products yet.</p>`}
+      <label class="check"><input type="checkbox" data-nof="rxRequest" ${n.rxRequest ? "checked" : ""}> They have a prescription for the pharmacist to read and price (not in the list above)</label>
+      ${rx ? `<p class="notice rx small"><b>Prescription needed.</b> Don't accept the prescription photo in WhatsApp. After saving, send the customer their order link: they upload it there and it goes to a pharmacist. Controlled medicines can't be ordered online.</p>` : ""}</fieldset>
+    <label for="no-note">Note for the team<span class="hint">Optional. Kept on the internal record.</span><textarea id="no-note" rows="2" data-nof="staffNote">${v("staffNote")}</textarea></label>
+    <label class="check"><input type="checkbox" id="no-consent" data-nof="consent" ${n.consent ? "checked" : ""}> The customer has seen our privacy notice (${esc(SITE_URL)}/privacy) and agreed to it</label>
+    <div class="no-total"><span>${q.lines.length ? `${q.lines.length} item${q.lines.length === 1 ? "" : "s"} · ${NGN(q.subtotal)} + delivery ${q.deliveryFee ? NGN(q.deliveryFee) : "free"}` : n.rxRequest ? "Priced by the pharmacist" : ""}</span><b class="num">${q.lines.length ? NGN(q.total) + (n.rxRequest ? "+" : "") : ""}</b></div>
+    ${S.staff.noErr ? alertBox(S.staff.noErr) : ""}
+    <div><button class="btn btn-primary" type="submit" ${S.staff.noBusy ? "disabled" : ""}>${S.staff.noBusy ? "Saving…" : "Save order"}</button></div></form>`;
+}
+async function noSubmit(f) {
+  const n = noState();
+  if (!f.reportValidity()) return;
+  const age = (Date.now() - new Date(n.dob)) / (365.25 * 864e5);
+  if (!(age >= 18)) { S.staff.noErr = "Medicines can only be supplied to adults aged 18 or over. Check the date of birth."; return render(); }
+  if (!n.lines.length && !n.rxRequest) { S.staff.noErr = "Add at least one product, or tick that they have a prescription for the pharmacist to price."; return render(); }
+  if (!n.consent) { S.staff.noErr = "Confirm the customer has agreed to the privacy notice. Send them the link on WhatsApp first."; return render(); }
+  S.staff.noBusy = true; S.staff.noErr = ""; render();
+  try {
+    const r = await api.staffCreate(S.staff.token, { channel: n.channel, items: n.lines.map(l => ({ id: l.id, q: l.q, u: l.u })), rxRequest: !!n.rxRequest, consent: true, staffNote: n.staffNote || "",
+      customer: { name: n.name, phone: n.phone, email: n.email || "", dob: n.dob }, delivery: { state: n.state, city: n.city, addr: n.addr, landmark: n.landmark || "", speed: n.speed || "" } });
+    S.staff.no = Object.assign(noState(), { done: r.order }); toast(`Order ${r.order.id} saved.`); loadDesk(true); window.scrollTo(0, 0);
+  } catch (e) { S.staff.noErr = e.message; }
+  S.staff.noBusy = false; render();
+}
+/* Desk events for the new-order form (kept together so they don't touch the other desk handlers) */
+document.addEventListener("input", e => {
+  const t = e.target; if (S.mode !== "staff" || !t.closest || !t.closest("#noform")) return;
+  const n = noState();
+  if (t.id === "no-q") { n.q = t.value; const at = t.selectionStart; render(); const el = $("#no-q"); if (el) { el.focus(); try { el.setSelectionRange(at, at); } catch (er) { /* search box */ } } return; }
+  if (t.dataset.noqty) { const l = n.lines[+t.dataset.noqty]; if (l) { l.q = Math.max(1, Math.min(999, Math.round(Number(t.value) || 1))); const tot = $(".no-total"); if (tot) { const box = document.createElement("div"); box.innerHTML = newOrderPanel(); const fresh = box.querySelector(".no-total"); if (fresh) tot.innerHTML = fresh.innerHTML; } } return; }
+  if (t.dataset.nof && t.type !== "checkbox" && t.type !== "radio" && t.tagName !== "SELECT") n[t.dataset.nof] = t.value;
+});
+document.addEventListener("change", e => {
+  const t = e.target; if (S.mode !== "staff" || !t.closest || !t.closest("#noform")) return;
+  const n = noState();
+  if (t.dataset.nounit) { const l = n.lines[+t.dataset.nounit]; if (l) l.u = t.value; return render(); }
+  if (t.dataset.noqty) return render();
+  if (!t.dataset.nof) return;
+  n[t.dataset.nof] = t.type === "checkbox" ? t.checked : t.value;
+  if (["state", "city", "speed", "rxRequest", "channel"].includes(t.dataset.nof)) render();
+});
+document.addEventListener("click", e => {
+  const t = e.target.closest && e.target.closest("[data-noadd], [data-norm], [data-noopen], [data-nonew]"); if (!t || S.mode !== "staff") return;
+  const n = noState();
+  if (t.dataset.noadd) { render.fresh = true; const p = prod(t.dataset.noadd); if (p) { const u = p.units[0].id, have = n.lines.find(l => l.id === p.id && l.u === u); if (have) have.q++; else n.lines.push({ id: p.id, q: 1, u }); n.q = ""; } render(); const el = $("#no-q"); if (el) el.focus(); return; }
+  if (t.dataset.norm) { render.fresh = true; n.lines.splice(+t.dataset.norm, 1); return render(); }
+  if (t.dataset.noopen) { openOrder(t.dataset.noopen); return; }
+  if (t.dataset.nonew) { render.fresh = true; S.staff.no = null; S.staff.noErr = ""; render(); const el = $("#no-name"); if (el) el.focus(); }
+});
 function waitText(t) { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d`; }
 /* Takings for the last 7 days as a small bar chart (from the latest 200 orders) */
 function weekBars(orders, day) {
@@ -1445,7 +1578,7 @@ function deskFonts() {
 }
 const DESK_NAV = [
   ["Operations", [["overview", "Overview", "pulse"], ["review", "To review", "rx"], ["pack", "Pack & deliver", "box"], ["pay", "Awaiting payment", "card"], ["done", "Completed", "check"]]],
-  ["Customers", [["requests", "Messages & bookings", "chat"]]],
+  ["Customers", [["neworder", "New WhatsApp order", "phone"], ["requests", "Messages & bookings", "chat"]]],
   ["Inventory", [["stock", "Stock", "layers"], ["supply", "Supply", "truck"]]],
   ["Website", [["journal", "Journal", "pen"]]],
   ["Admin", [["team", "Team", "users"]]]
@@ -1457,6 +1590,7 @@ const DESK_TITLES = {
   pack: ["Operations", "Pack & deliver", "Paid orders to pack, and orders out with riders. 30-minute deliveries come first."],
   pay: ["Operations", "Awaiting payment", "Placed or approved orders the customer hasn't paid yet. One reminder goes out after 2 hours."],
   done: ["Operations", "Completed", "Delivered, cancelled and not-approved orders."],
+  neworder: ["Customers", "New WhatsApp or phone order", "Key in an order a customer sent on WhatsApp, by phone or in person, so it gets an order number, website prices and a full record."],
   requests: ["Customers", "Messages & bookings", "Messages, consultations, wholesale quotes and back-in-stock requests."],
   stock: ["Inventory", "Stock", "Mark products running low or out of stock. Out-of-stock items can't be ordered online."],
   supply: ["Inventory", "Supply", "Shortages, purchase orders to wholesalers, and your wholesaler list."],
@@ -1989,7 +2123,7 @@ function waUpdate(o) {
   return hi + ({
     awaiting_payment: `It's waiting for payment (${NGN(o.total)}). You can pay here: ${url}`,
     approved_awaiting_payment: `Our pharmacist has approved it. Please pay ${NGN(o.total)} here: ${url}`,
-    info_needed: `Our pharmacist needs a little more information. Could you reply here or call us?`,
+    info_needed: o.rx && !o.hasFile ? `Please upload your prescription on your order page (you'll need the last 4 digits of your phone number): ${url} Please don't send it in this chat.` : `Our pharmacist needs a little more information. Could you reply here or call us?`,
     paid: `We've received your payment and we're preparing your order. Track it here: ${url}`,
     packed: `Your order is packed and will leave with a rider shortly.`,
     out_for_delivery: `Your order is on its way${o.rider ? ` with ${o.rider}` : ""}. Please have your delivery code ready.`,
@@ -2651,6 +2785,8 @@ function renderShell() {
   const rows = [["Premises", L.pcnPremises], ["E-pharmacy licence", L.pcnEPharmacy], ["Superintendent", [L.superintendentName, L.superintendentPcnReg && "PCN " + L.superintendentPcnReg].filter(has).join(", ")], ["Address", addressLine], ["Phone", [B.phone, B.phone2].filter(has).join(" · ")]].filter(([, v]) => has(v));
   $("#reg").innerHTML = `${has(L.ropseImage) ? `<a href="${esc(L.ropseLink || "/licences")}" ${has(L.ropseLink) ? 'target="_blank" rel="noopener"' : "data-link"}><img class="ropse-img" src="${esc(L.ropseImage)}" alt="PCN Registered Online Pharmacy Sites Emblem" width="72" height="72"></a>` : ""}
     <div><p class="reg-title">Registered with the Pharmacy Council of Nigeria</p>${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}<p class="small">Open ${esc(H.label)}</p></div>`;
+  const wa = waLink("Hello Synako, I'd like to order."), comm = communityLink(), fw = $("#footer-wa");
+  if (fw) fw.innerHTML = (wa ? `<li><a href="${esc(wa)}" target="_blank" rel="noopener">Order on WhatsApp</a></li>` : "") + (comm ? `<li><a href="${esc(comm)}" target="_blank" rel="noopener">WhatsApp community</a></li>` : "");
   $("#drawer-foot").innerHTML = `${has(B.phone) ? `<span>Pharmacist line: ${phoneText()}</span>` : ""}<span>Open ${esc(H.label)}</span>`;
   const col = cats => cats.map(c => `<li><a href="/products/${c.id}" data-link>${c.name} <span>${P.filter(p => p.cat === c.id).length}</span></a></li>`).join("");
   const dcol = (id, extra) => { const d = dept(id); return `<div><h2>${icon(d.icon, "ic sm")} ${esc(d.name)}</h2><ul>${col(deptCats(id))}</ul>${link(fpath(id), `All ${esc(d.short.toLowerCase())} <span aria-hidden="true">→</span>`, "dir-all")}${extra || ""}</div>`; };
@@ -2796,8 +2932,9 @@ function render(scroll) {
     const V = { home: vHome, shop: vShop, product: vProduct, controlled: vControlled, basket: vBasket, checkout: vCheckout, rx: vRx, track: vTrack, page: vPage, journal: vJournal, notfound: vNotFound }[S.view] || vHome;
     $("#view").innerHTML = V();
     renderCount();
+    waFab();
     $("#desk-link").hidden = !S.staff.token; // staff signed in on this device get a shortcut back to the desk
-    if (S.view === "track" && S.track && !["delivered", "rejected", "cancelled"].includes(S.track.status)) trackTimer = setInterval(() => loadTrack(), 15000);
+    if (S.view === "track" && S.track && !S.track.needsRx && !["delivered", "rejected", "cancelled"].includes(S.track.status)) trackTimer = setInterval(() => loadTrack(), 15000);
     const here = pathFor();
     document.querySelectorAll(".nav a[data-link], .drawer a[data-link]").forEach(a => {
       const h = a.getAttribute("href");
@@ -2990,6 +3127,8 @@ document.addEventListener("keydown", e => {
 });
 
 const PAID = st => ["paid", "packed", "out_for_delivery", "delivered"].includes(st);
+/* The server always sends payment ({ status: "unpaid" } before paying), so check what it says, not that it exists */
+const isPaid = o => (o.payment && o.payment.status === "paid") || PAID(o.status);
 async function downloadReceipt(o, btn) {
   if (!window.SYNAKO_RECEIPT) { toast("Receipts aren't available right now. Please try again later."); return; }
   btn.disabled = true;
@@ -3231,6 +3370,8 @@ async function deskAction(action) {
 
 document.addEventListener("submit", async e => {
   const f = e.target; e.preventDefault();
+  if (f.id === "noform") { noSubmit(f); return; }
+  if (f.id === "rxupform") { rxUploadSubmit(f); return; }
   if (f.id === "search-form") { doSearch($("#q").value); return; }
   if (f.id === "drawer-search") { doSearch($("#dq").value); return; }
   if (f.id === "trackform") {

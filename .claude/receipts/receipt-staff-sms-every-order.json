@@ -10,10 +10,10 @@
       "exit": 0
     },
     {
-      "cmd": "npm test",
+      "cmd": "npm test (after merging main with #35)",
       "exit": 0,
-      "tests": 90,
-      "pass": 90,
+      "tests": 95,
+      "pass": 95,
       "fail": 0
     }
   ],
@@ -30,13 +30,22 @@
   },
   "known_gaps": [
     "Tobe must add TERMII_API_KEY, TERMII_SENDER_ID and STAFF_SMS in Vercel; nothing is sent until then",
-    "A UK STAFF_SMS number needs its +44 code and Termii international delivery; a Nigerian number is cheaper and surer"
+    "A UK STAFF_SMS number needs its +44 code and Termii international delivery; a Nigerian number is cheaper and surer",
+    "Merged main (with #35, reviewed and approved under receipt-whatsapp-ordering) into this branch on 12 Dec; only conflict was both PRs appending tests to tests/api.test.mjs, resolved by keeping both"
   ],
   "files": {
-    ".claude/contracts/staff-sms-every-order.json": "6d9a3b1b58a44b8b4fff93df165a6e4d7bf2b63604058c9bf20900314684ac6d",
-    "README.md": "42f89b47440a64716adbe7aa4dfd9a39f93ce7b7e97cdcaeb464fd173c647b3e",
-    "api/_lib/core.js": "5b8240a591d556bfa348c63fbb17a2200bc30e4b39e8ff658e32c4a520979d56",
-    "js/config.js": "e62d1ce9e708fee375a439acb1bcef2a60de1748c18d0024d5c5f0c1c1c807e4",
-    "tests/api.test.mjs": "b1668b793184a0d75d58a113dd463e3224b20edc4b3d935e6bd7e554fb6168d8"
+    ".claude/contracts/whatsapp-ordering.json": "1791ec9e19a4c3534e18cd624b3a4e43b02fb257d34c96e0e4f0ad644f0f1683",
+    ".claude/receipts/receipt-whatsapp-ordering.json": "d73474364ed1f04698940e9e4e661e505f03c3d4527f83a87afb1babbad52987",
+    ".claude/state/decision_ledger.jsonl": "854285bd953808210f0d3f6f466ce0b52063d5edffaeaa63ce1e16f97bdf47e0",
+    "api/_lib/core.js": "3003041187631d6d2d7e05f9ee88af93875edbef622ede9b97349f0a0146b769",
+    "api/_lib/neworder.js": "8aeec53c95731bdc2b4475515e13f920dfdbf8aadbae168f7f734ced8cfbf149",
+    "api/orders.js": "ace42a71a623970d1a5804f27cf3379746eb10863b4d9f7ee5354200d9276c54",
+    "api/staff/order.js": "a3ea7acce04c1388c958deb9556c0b9922635f534efcbf0e3d23a003e815591d",
+    "css/styles.css": "820ff3c747e9f91e5820c3220125c4ec80e6104f31a1da0b364b62e7c1fecc50",
+    "index.html": "a61a970bcfb6c65aaff0eed4df4dfca733c31fd793845886feb8fb6b6136749f",
+    "js/app.js": "d27726f9886f2e0da95b0935b1b30ff454a9341611fec66e0a796cc3ba909025",
+    "js/config.js": "41f3566a41e7fc361c1f78a7c581184665c38461fbb71aab869e4836af7cf46a",
+    "tests/api.test.mjs": "06063a245eee23f5890e826ef1efb4e13ac7b2690082f902db9f609ca8433f43",
+    "tests/project.test.mjs": "1a281b98e9a4a345d2df6c53b14eeac281724b100ec25fb920d34384b1411665"
   }
 }

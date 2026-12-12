@@ -246,6 +246,7 @@ export function publicOrder(o) {
     canPay: ["awaiting_payment", "approved_awaiting_payment"].includes(o.status) && o.priced !== false,
     history: o.history.filter(h => !h.internal).map(h => ({ t: h.t, m: h.m })),
     customer: { name: o.customer.name },
+    needsRx: !!o.rx && !o.hasFile && o.status === "info_needed", // keyed in from WhatsApp or phone: the customer uploads the prescription on the order page
     deliveryCode: ON_THE_WAY.includes(o.status) ? o.deliveryCode || "" : "",
     rider: o.status === "out_for_delivery" && o.rider ? String(o.rider).split(" ")[0] : "",
     payment: o.payment && o.payment.status === "paid"
@@ -371,7 +372,8 @@ const CUSTOMER_SMS = { // short and plain, to fit one message
   packed: o => `${shop()}: ${o.id} is packed and sealed. We'll text you when the rider sets off.`,
   dispatched: o => `${shop()}: ${o.id} is on its way${o.rider ? ` with ${String(o.rider).split(" ")[0]}` : ""}.${o.deliveryCode ? ` Give the rider your code ${o.deliveryCode}.` : ""}`,
   delivered: o => `${shop()}: ${o.id} has been delivered. Thank you!`,
-  reminder: o => `${shop()}: your order ${o.id} (${ngn(o.total)}) is waiting for payment. Pay here: ${baseUrl()}/track/${o.id}`
+  reminder: o => `${shop()}: your order ${o.id} (${ngn(o.total)}) is waiting for payment. Pay here: ${baseUrl()}/track/${o.id}`,
+  assisted: o => `${shop()}: we've saved your order ${o.id}. ${o.rx && !o.hasFile ? "Please upload your prescription here" : o.rx ? "Our pharmacist will check it, then you can pay here" : `Pay ${ngn(o.total)} here`}: ${baseUrl()}/track/${o.id}`
 };
 const CUSTOMER_MAIL = {
   placed: o => o.rx ? [`Thank you. We've received your order ${o.id} and your prescription. A pharmacist will review it during opening hours, and we'll email you when it's approved and ready to pay.`]
@@ -385,9 +387,13 @@ const CUSTOMER_MAIL = {
   dispatched: o => [`Your order ${o.id} is on its way${o.rider ? ` with our rider ${String(o.rider).split(" ")[0]}` : ""}.`, ...(o.deliveryCode ? [`Please give the rider your delivery code: ${o.deliveryCode}`] : [])],
   reminder: o => [`Your order ${o.id} (${naira(o.total)}) is still waiting for payment.`, "Open your order page below and press Pay now. If you've changed your mind, you can ignore this email."],
   expired: o => [`Your order ${o.id} was cancelled because it wasn't paid in time. You haven't been charged.`, "You're welcome to order again at any time."],
-  delivered: o => [`Your order ${o.id} has been delivered. Thank you for choosing ${site().config.business.name}.`]
+  delivered: o => [`Your order ${o.id} has been delivered. Thank you for choosing ${site().config.business.name}.`],
+  assisted: o => [`Thank you for ordering with us. We've saved your order ${o.id} on our website.`,
+    o.rx && !o.hasFile ? "Please open your order page below and upload your prescription. Our pharmacist checks it before you pay."
+      : o.rx ? "A pharmacist will review your prescription during opening hours, and we'll let you know when it's ready to pay."
+      : `The total is ${naira(o.total)}. Open your order page below and press Pay now.`]
 };
-const SUBJECT = { reminder: "Your order is waiting for payment", expired: "Order cancelled: not paid", placed: "Order received", paid: "Payment received", approve: "Prescription approved, ready to pay", packed: "Your order is packed", receipt: "Your receipt", info: "We need more information", reject: "Prescription not approved", dispatched: "Your order is on its way", delivered: "Your order has been delivered" };
+const SUBJECT = { assisted: "Your order is saved", reminder: "Your order is waiting for payment", expired: "Order cancelled: not paid", placed: "Order received", paid: "Payment received", approve: "Prescription approved, ready to pay", packed: "Your order is packed", receipt: "Your receipt", info: "We need more information", reject: "Prescription not approved", dispatched: "Your order is on its way", delivered: "Your order has been delivered" };
 /* The update that fits an order's current step, for "send the update again" on the desk */
 export const UPDATE_FOR = { pending_review: "placed", info_needed: "info", rejected: "reject", awaiting_payment: "reminder", approved_awaiting_payment: "approve",
   paid: "paid", packed: "packed", out_for_delivery: "dispatched", delivered: "delivered" };

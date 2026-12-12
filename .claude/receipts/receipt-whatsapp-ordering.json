@@ -1,0 +1,68 @@
+{
+  "task_id": "whatsapp-ordering",
+  "branch": "agent/whatsapp-ordering",
+  "base": "main@8a492ab",
+  "verdict": "APPROVED",
+  "created": "2026-12-12T05:50Z",
+  "commands": [
+    {
+      "cmd": "npm run check",
+      "exit": 0
+    },
+    {
+      "cmd": "npm test",
+      "exit": 0,
+      "tests": 94,
+      "pass": 94,
+      "fail": 0,
+      "note": "one earlier run showed 10 failures with no failing test named (dev-server start-up); the immediate re-run and both reviewer runs passed"
+    },
+    {
+      "cmd": "puppeteer on dev server: desk keys in WhatsApp order with amlo + paracetamol; customer at 390px uploads prescription with real taps; order moves to pharmacist review",
+      "exit": 0,
+      "overflow": "none at 390px",
+      "page_errors": 0
+    },
+    {
+      "cmd": "chrome screenshots /, /product/para, /contact at 390px and 1440px",
+      "exit": 0
+    }
+  ],
+  "scope_check": "git diff --name-only main: all files inside can_write",
+  "reviewer": {
+    "verdict": "APPROVED",
+    "rounds": 2,
+    "evidence": [
+      "npm run check exit 0; npm test exit 0, 94/94",
+      "staff create: no token/rider/till 401; client prices ignored (catalogue total used); bad item lists 400 not 500; under-18, no consent, bad email 400",
+      "rx-upload: wrong/short phone and unknown order give the same 404; html/svg 400, oversize 413, expired/future date 400; second upload, non-rx and website orders 409; 6 parallel uploads -> exactly one 200 with the winner's prescriber stored; rate limit 429 after 8",
+      "approval refused without a prescription on file from every path; website checkout behaviour unchanged against main",
+      "no staff, prescriber or medicine names in the new customer SMS/email; new templates escape all values"
+    ],
+    "rejections_fixed": [
+      "round 1: channel accepted inherited keys (toString, __proto__) and printed native code into the customer's history -> Object.hasOwn check + tests",
+      "round 1 (non-blocking): resume on a keyed-in rx order without a file stranded it -> resume refused, approve/resume hidden from the desk until the file arrives"
+    ]
+  },
+  "known_gaps": [
+    "WhatsApp number is Tobe's UK test number; replace with the Nigerian ordering number before launch",
+    "With the master password (no account name), the desk sends the 'placed by' name from the browser, as other desk actions already do; staff accounts record their own name",
+    "Keyed-in orders still go through Paystack for payment; pay on delivery is a separate task",
+    "NEPP submission not built (PCN specs not published); WhatsApp and phone orders now exist as order records so they can be submitted later",
+    "Found on main and fixed here: the order page showed 'Payment received' for every unpaid order"
+  ],
+  "files": {
+    ".claude/contracts/whatsapp-ordering.json": "1791ec9e19a4c3534e18cd624b3a4e43b02fb257d34c96e0e4f0ad644f0f1683",
+    ".claude/state/decision_ledger.jsonl": "854285bd953808210f0d3f6f466ce0b52063d5edffaeaa63ce1e16f97bdf47e0",
+    "api/_lib/core.js": "74a25a8014ab085979ec6851809b24e65435d4316dc69ae440661018c1d75ecf",
+    "api/_lib/neworder.js": "8aeec53c95731bdc2b4475515e13f920dfdbf8aadbae168f7f734ced8cfbf149",
+    "api/orders.js": "ace42a71a623970d1a5804f27cf3379746eb10863b4d9f7ee5354200d9276c54",
+    "api/staff/order.js": "a3ea7acce04c1388c958deb9556c0b9922635f534efcbf0e3d23a003e815591d",
+    "css/styles.css": "820ff3c747e9f91e5820c3220125c4ec80e6104f31a1da0b364b62e7c1fecc50",
+    "index.html": "a61a970bcfb6c65aaff0eed4df4dfca733c31fd793845886feb8fb6b6136749f",
+    "js/app.js": "d27726f9886f2e0da95b0935b1b30ff454a9341611fec66e0a796cc3ba909025",
+    "js/config.js": "58a9f33c8ce67db801960f97d22c9aeb34c0d4e1b1111346fc486d7387cb0731",
+    "tests/api.test.mjs": "a7bc24e525880f64a6387665d85ecfc0437c98ebb7eec2708b371a0b47d55403",
+    "tests/project.test.mjs": "1a281b98e9a4a345d2df6c53b14eeac281724b100ec25fb920d34384b1411665"
+  }
+}

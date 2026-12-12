@@ -110,3 +110,18 @@ test("the desk opens prescription files from a blob: address, never a data: link
   assert.match(src, /URL\.createObjectURL\(new Blob/, "the file is turned into a blob: address");
   assert.match(src, /function openRxViewer/, "and can be opened full size");
 });
+
+test("WhatsApp details in js/config.js give a working wa.me number and a real Community invite", async () => {
+  await import("../js/config.js");
+  const B = globalThis.SYNAKO_CONFIG.business;
+  if (B.whatsapp) {
+    const n = String(B.whatsapp).replace(/\D/g, "");
+    // as waTo() in js/app.js: only an 11-digit number starting 0 is read as Nigerian
+    const intl = n.startsWith("0") && n.length === 11 ? "234" + n.slice(1) : n;
+    assert.ok(intl.length >= 10 && !intl.startsWith("0"), `whatsapp "${B.whatsapp}" must become an international number for wa.me`);
+    if (String(B.whatsapp).trim().startsWith("+")) assert.ok(!n.startsWith("0"), "a + number must not have a 0 after the country code");
+  }
+  if (B.whatsappCommunity) assert.match(B.whatsappCommunity, /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/, "the community link must be a chat.whatsapp.com invite");
+  const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.ok(/function waLink\(text\) \{\s*return has\(B\.whatsapp\) \? waTo\(/.test(app), "waLink must use waTo so a +44 number isn't turned into +234");
+});

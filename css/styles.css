@@ -222,6 +222,24 @@ form.f { display: grid; gap: var(--sp-4); }
   font-size: var(--fs-sm); font-weight: 500; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* WhatsApp chat button (customer pages). Dark green so white text passes contrast */
+.wa-fab {
+  position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 90;
+  display: inline-flex; align-items: center; gap: .5rem; min-height: 52px; padding: .7rem 1.1rem; border-radius: 999px;
+  background: #0E7A43; color: #fff; font-weight: 600; font-size: var(--fs-sm); text-decoration: none; box-shadow: var(--shadow-lg);
+}
+.wa-fab svg { width: 22px; height: 22px; flex: none; }
+.wa-fab:hover { background: #0B6638; }
+.wa-fab:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.wa-fab[hidden] { display: none; }
+@media (max-width: 640px) {
+  .wa-fab { padding: 0; width: 56px; min-height: 56px; justify-content: center; }
+  .wa-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media print { .wa-fab { display: none !important; } }
+.footer-wa:empty { display: none; }
+.footer ul.footer-wa { margin-top: .55rem; }
+.wa-comm { display: inline-flex; align-items: center; gap: .35rem; }
 
 /* 5. Header ---------------------------------------------------------------- */
 .topbar { background: var(--brand-700); color: #E6ECF7; font-size: .8125rem; }
@@ -2178,3 +2196,23 @@ select::-ms-expand { display: none; }
   #shell-customer .salefield, #shell-customer .bpfield { border-radius: var(--dp-radius-panel-narrow); padding: 1.75rem 1.1rem; }
 }
 #shell-customer .summary .r .num { white-space: nowrap; }
+
+/* New WhatsApp / phone order on the desk */
+.no-form fieldset { display: grid; gap: .75rem; }
+.no-chan { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+.no-chan label { display: inline-flex; align-items: center; gap: .4rem; font-weight: 500; }
+.no-hits, .no-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.no-hits li { padding: .45rem .6rem; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.no-line { display: grid; grid-template-columns: minmax(0, 1fr) auto 5rem auto; gap: .6rem; align-items: center; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.no-line select { min-height: 40px; max-width: 14rem; }
+.no-qty { min-height: 40px; width: 5rem; }
+.no-total { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; padding-top: .5rem; border-top: 1px solid var(--line); }
+.no-form .check { display: flex; gap: .55rem; align-items: flex-start; font-weight: 500; }
+@media (max-width: 640px) { .no-line { grid-template-columns: 1fr 5rem auto; } .no-line select { grid-column: 1 / -1; max-width: none; } }
+/* Customer prescription upload on the order page */
+.rxup { display: grid; gap: .8rem; }
+.rxup { min-width: 0; }
+.rxup .row2 { gap: .75rem; }
+.rxup input, .rxup textarea { min-width: 0; width: 100%; max-width: 100%; }
+.track > section { min-width: 0; }
+@media (max-width: 640px) { .rxup .row2 { grid-template-columns: 1fr; } }

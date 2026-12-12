@@ -8,3 +8,6 @@
 {"task":"christmas-sale-bp-day","decision":"Sale prices round to the nearest N10 (not N50), never below N10; percent over 90 and non-list depts disable the sale","why":"N50 rounding distorts cheap items; guards against config typos (reviewer)"}
 {"task":"christmas-sale-bp-day","decision":"Fixed checkout sending items without the unit id","why":"reviewer found bulk packs charged as single packs (bug already on main)"}
 {"task":"christmas-sale-bp-day","decision":"BP-check Day is Sun 10 Jan 2027 (special opening) with placeholder hours 07:30-18:00","why":"Tobe chose the Sunday after I flagged 10 Jan isn't a Saturday; hours not yet given"}
+{"t":"2026-12-11","task":"whatsapp-ordering","decision":"Keyed-in prescription orders wait in info_needed with hasFile false instead of a new status, so the desk queues, reminders and NEXT table keep working unchanged; approval is blocked server-side until a file exists."}
+{"t":"2026-12-11","task":"whatsapp-ordering","decision":"Prescription upload lives in api/orders.js (action rx-upload) rather than api/order.js, to keep the high-stakes tracking/receipt file untouched and stay within 12 functions."}
+{"t":"2026-12-11","task":"whatsapp-ordering","decision":"WhatsApp number stored as +44 7928 085848 (test number from Tobe); waLink now reuses waTo so only 11-digit 0-leading numbers become +234."}

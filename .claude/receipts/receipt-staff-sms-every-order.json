@@ -1,0 +1,42 @@
+{
+  "task_id": "staff-sms-every-order",
+  "branch": "agent/staff-sms-every-order",
+  "base": "main@8a492ab",
+  "verdict": "APPROVED",
+  "created": "2026-12-12T06:50Z",
+  "commands": [
+    {
+      "cmd": "npm run check",
+      "exit": 0
+    },
+    {
+      "cmd": "npm test",
+      "exit": 0,
+      "tests": 90,
+      "pass": 90,
+      "fail": 0
+    }
+  ],
+  "scope_check": "git diff --cached --name-only: all files inside can_write",
+  "reviewer": {
+    "verdict": "APPROVED",
+    "rounds": 1,
+    "evidence": [
+      "only orders.js (placed) and core.js (paid, once per real change) call notifyStaff; reminders, cron and staff actions don't",
+      "dev server: plain order -> one NEW text then one PAID text; rx order still one review text; no customer name, phone, address or medicines in texts",
+      "no STAFF_SMS / no Termii key / invalid number / Termii down: order still 201, text skipped or recorded as NOT sent",
+      "staffEveryOrder:false restores old behaviour"
+    ]
+  },
+  "known_gaps": [
+    "Tobe must add TERMII_API_KEY, TERMII_SENDER_ID and STAFF_SMS in Vercel; nothing is sent until then",
+    "A UK STAFF_SMS number needs its +44 code and Termii international delivery; a Nigerian number is cheaper and surer"
+  ],
+  "files": {
+    ".claude/contracts/staff-sms-every-order.json": "6d9a3b1b58a44b8b4fff93df165a6e4d7bf2b63604058c9bf20900314684ac6d",
+    "README.md": "42f89b47440a64716adbe7aa4dfd9a39f93ce7b7e97cdcaeb464fd173c647b3e",
+    "api/_lib/core.js": "5b8240a591d556bfa348c63fbb17a2200bc30e4b39e8ff658e32c4a520979d56",
+    "js/config.js": "e62d1ce9e708fee375a439acb1bcef2a60de1748c18d0024d5c5f0c1c1c807e4",
+    "tests/api.test.mjs": "b1668b793184a0d75d58a113dd463e3224b20edc4b3d935e6bd7e554fb6168d8"
+  }
+}

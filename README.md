@@ -189,7 +189,7 @@ Open **`/pos`** (also `/till`) on the counter computer or a tablet. Staff sign i
   2. Add **TERMII_API_KEY** and **TERMII_SENDER_ID** in the hosting settings. If Termii's dashboard shows you a different API address, also add **TERMII_BASE_URL**.
   3. Optionally add **TERMII_CHANNEL**. `generic` is the default. Use `dnd` so texts also reach numbers on Do-Not-Disturb, once Termii approves your sender ID for it. Termii can also send over WhatsApp if you set that up with them.
 - **Which texts go out:** customers get texts for payment received (with the delivery code), prescription approved (with the pay link), more information needed, not approved, packed, out for delivery, delivered, and the unpaid reminder. Remove any you don't want from `sms.events` in `js/config.js`.
-- **Texts to the shop:** add **STAFF_SMS** (a phone number) to get a text for every paid order and every prescription to review. This is handy while the order emails aren't set up.
+- **Texts to the shop:** add **STAFF_SMS** (a phone number) to get a text for every new order, every paid order and every prescription to review. Write a non-Nigerian number with its + code (for example +44 7…). To text only paid orders and prescriptions, set `sms.staffEveryOrder: false` in `js/config.js`.
 - **Records:** every text is noted on the order's staff-only record as sent, or with Termii's reason if not.
 - **Without Termii:** the **WhatsApp** buttons on the desk and the rider page work straight away, using the WhatsApp on the phone in hand.
 

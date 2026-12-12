@@ -566,3 +566,15 @@ test("staff accounts on the till: till staff sell, managers void, nobody else op
   const m = (await api("staff/login", { body: { username: "bayo", password: ph.json.password, role: "pos" }, headers: ip(53) })).json;
   assert.equal(m.role, "staff", "pharmacists are managers on the till (they can void sales)");
 });
+
+test("every new order texts the shop's phone (STAFF_SMS), with no customer details in the text", async () => {
+  const placed = await api("orders", { body: { items: [{ id: "para", q: 1 }], customer, delivery, consent: true }, headers: ip(60) });
+  assert.equal(placed.status, 201);
+  assert.equal(placed.json.order.status, "awaiting_payment", "a plain, unpaid order");
+  const token = (await api("staff/login", { body: { password: "desk" }, headers: ip(61) })).json.token;
+  const full = (await api(`staff/order?id=${placed.json.order.id}`, { token })).json.order;
+  const sms = full.history.filter(h => h.internal && /^SMS to staff/.test(h.m));
+  assert.equal(sms.length, 1, "one text to the shop for the new order");
+  assert.match(sms[0].m, /sent$/);
+  assert.ok(!sms[0].m.includes("Ada"), "the customer's name stays out of the text record");
+});

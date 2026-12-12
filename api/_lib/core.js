@@ -419,9 +419,10 @@ export async function notifyStaff(o, event) {
     : o.rx ? `New prescription order ${o.id} is waiting for pharmacist review.` : `New order ${o.id} placed (${naira(o.total)}), awaiting payment.`;
   const subject = `${event === "paid" ? "Paid" : o.rx ? "To review" : "New order"} · ${o.id}`;
   if (to) await recordEmail(o, "staff", subject, await sendEmail(to, subject, [what, link(`${baseUrl()}/pharmacist`, "Open the Pharmacist Desk")]));
-  // A text to the shop's phone too (STAFF_SMS), for paid orders and prescriptions to review
-  const staffPhone = setting("STAFF_SMS");
-  if (staffPhone && smsReady() && (event === "paid" || o.rx)) await recordEmail(o, "staff", subject, await sendSms(staffPhone, `${shop()}: ${event === "paid" ? `PAID ${o.id} ${ngn(o.total)}, ready to pack.` : `prescription order ${o.id} to review.`} Desk: ${baseUrl()}/desk`), "SMS");
+  // A text to the shop's phone too (STAFF_SMS): paid orders, prescriptions to review and, unless config.sms.staffEveryOrder
+  // is false, every other new order as well. Order number and amount only: never the customer's name or medicines.
+  const staffPhone = setting("STAFF_SMS"), every = (site().config.sms || {}).staffEveryOrder !== false;
+  if (staffPhone && smsReady() && (event === "paid" || o.rx || (event === "placed" && every))) await recordEmail(o, "staff", subject, await sendSms(staffPhone, `${shop()}: ${event === "paid" ? `PAID ${o.id} ${ngn(o.total)}, ready to pack.` : o.rx ? `prescription order ${o.id} to review.` : `NEW order ${o.id} ${ngn(o.total)}, waiting for payment.`} Desk: ${baseUrl()}/desk`), "SMS");
 }
 
 /* ---------- Paystack ---------- */

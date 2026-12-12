@@ -1,0 +1,65 @@
+{
+  "task_id": "whatsapp-ordering",
+  "goal": "Switch on WhatsApp ordering. Part 1: WhatsApp number (Tobe's +44 7928 085848 as a test number) and Community link, chat button, footer/contact links, 'chat about this order' link. Part 2: staff key in WhatsApp/phone/walk-in orders on the Desk (same server pricing and checks as the website, channel and staff name on the record), and customers upload the prescription for such an order from their order page instead of sending it in WhatsApp.",
+  "branch": "agent/whatsapp-ordering",
+  "base": "main@8a492ab",
+  "can_read": [
+    "**"
+  ],
+  "can_write": [
+    "js/config.js",
+    "js/app.js",
+    "css/styles.css",
+    "index.html",
+    "api/orders.js",
+    "api/staff/order.js",
+    "api/_lib/neworder.js",
+    "api/_lib/core.js",
+    "tests/project.test.mjs",
+    "tests/api.test.mjs",
+    ".claude/contracts/whatsapp-ordering.json",
+    ".claude/receipts/receipt-whatsapp-ordering.json",
+    ".claude/state/decision_ledger.jsonl"
+  ],
+  "never_touch": [
+    ".env*",
+    "vercel.json",
+    ".github/workflows/**",
+    ".claude/settings*.json",
+    ".claude/hooks/**",
+    ".githooks/**",
+    "api/order.js",
+    "api/pay-start.js",
+    "api/pay-verify.js",
+    "api/paystack-webhook.js",
+    "api/_lib/pos.js",
+    "api/_lib/staff.js",
+    "api/staff/login.js",
+    "js/pricing.js",
+    "js/pos.js",
+    "js/data.js",
+    "package.json"
+  ],
+  "design": [
+    "business.whatsapp = '+44 7928 085848' (written with +44 so wa.me gets 447928085848; a 0-leading number is read as Nigerian). business.whatsappCommunity = the chat.whatsapp.com invite.",
+    "waLink() reuses waTo(): only an 11-digit number starting 0 becomes +234, and anything shorter than 10 digits gives no link.",
+    "Floating 'Chat on WhatsApp' button on customer pages (not on checkout, the Desk, rider page or till). On a product page it names the product; elsewhere a plain greeting.",
+    "Footer Help list and contact page: 'Order on WhatsApp' and 'Join our WhatsApp community' (community link only if it is a https://chat.whatsapp.com/ URL).",
+    "Order page: 'Questions about this order? Chat on WhatsApp' prefilled with the order number only, never medicine names.",
+    "Community is for announcements; orders and prescriptions go to the number one-to-one (copy says so). Staff-entered WhatsApp orders and the prescription upload link are part 2 (touches api/ and high-stakes api/_lib/core.js, needs the reviewer).",
+    "api/_lib/neworder.js: buildOrder() and readPrescription() moved out of api/orders.js unchanged for the website, and reused by the Desk. No new serverless function (Hobby limit 12).",
+    "Desk create = POST staff/order { action: 'create' } (any desk account; riders and till refused by requireStaff). Email optional for keyed-in orders, but DOB 18+, consent, address and catalogue pricing are the same checks as checkout. channel = whatsapp | phone | walkin, placedBy = staff name (internal log).",
+    "A keyed-in prescription order without a file is saved as info_needed with hasFile false; publicOrder gains needsRx. The customer uploads via POST orders { action: 'rx-upload', id, phone(last 4) } (rate-limited 8/h per IP), which claims the order with updateOrder (so two uploads can't both win), saves rx:<id>, moves it to pending_review and alerts staff. Pharmacists can't approve an rx order with no file on record (new 400 in staff/order).",
+    "core.js (high-stakes) changes are limited to: publicOrder.needsRx, and an 'assisted' customer SMS/email/subject. No change to tokens, roles or payments.",
+    "Found and fixed on the way: the order page showed 'Payment received' for every unpaid order, because publicOrder always sends payment { status: 'unpaid' } and the page only checked that payment existed."
+  ],
+  "done_when": [
+    "npm run check -> exit 0",
+    "npm test -> exit 0, all pass (90 before + 4 new API tests)",
+    "Browser run on the dev server: desk keys in a WhatsApp prescription order, customer uploads the prescription at 390px with real taps, order moves to pharmacist review; no horizontal scroll at 390px; no page errors",
+    "Independent reviewer verdict APPROVED (api/_lib/core.js is high-stakes)"
+  ],
+  "budget": {
+    "max_turns": 20
+  }
+}

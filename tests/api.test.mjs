@@ -566,3 +566,72 @@ test("staff accounts on the till: till staff sell, managers void, nobody else op
   const m = (await api("staff/login", { body: { username: "bayo", password: ph.json.password, role: "pos" }, headers: ip(53) })).json;
   assert.equal(m.role, "staff", "pharmacists are managers on the till (they can void sales)");
 });
+
+/* ---------- Orders keyed in from WhatsApp or phone, and the customer's prescription upload link ---------- */
+const waCustomer = { name: "Mama Test", phone: "0806 555 7788", email: "", dob: "1955-03-01" };
+const waDelivery = { state: "Ondo", city: "Igbotako", addr: "2 Market Road", speed: "nextday" };
+const rxDetails = { pname: "Dr K. Eze", preg: "MDCN 123", pphone: "0800 000 0001", pclinic: "Test Clinic, Okitipupa", pdate: today, file: { name: "rx.png", data: tinyPng } };
+
+test("staff key in a WhatsApp order: same prices as the website, no email needed, record says who and how", async () => {
+  const token = (await api("staff/login", { body: { password: "desk" }, headers: ip(40) })).json.token;
+  assert.equal((await api("staff/order", { body: { action: "create", items: [{ id: "para", q: 1 }], customer: waCustomer, delivery: waDelivery, consent: true } })).status, 401, "customers can't key in orders");
+  const r = await api("staff/order", { token, body: { action: "create", channel: "whatsapp", items: [{ id: "para", q: 2, price: 1 }], customer: waCustomer, delivery: waDelivery, consent: true, staffNote: "Asked on WhatsApp" } });
+  assert.equal(r.status, 201);
+  const o = r.json.order;
+  assert.equal(o.channel, "whatsapp");
+  assert.equal(o.status, "awaiting_payment");
+  assert.ok(o.items[0].price > 1, "the price comes from the catalogue, not the request");
+  assert.ok(o.history.some(h => h.internal && /Keyed in by .* WhatsApp/.test(h.m)));
+  const track = await api(`order?id=${o.id}&phone=7788`);
+  assert.equal(track.json.order.canPay, true);
+  assert.equal(track.json.order.needsRx, false);
+  assert.ok(!track.json.order.history.some(h => /Keyed in/.test(h.m)), "staff details stay internal");
+});
+
+test("a keyed-in order still needs consent, an adult and a valid email if one is given", async () => {
+  const token = (await api("staff/login", { body: { password: "desk" }, headers: ip(41) })).json.token;
+  const base = { action: "create", items: [{ id: "para", q: 1 }], customer: waCustomer, delivery: waDelivery, consent: true };
+  assert.equal((await api("staff/order", { token, body: { ...base, consent: false } })).status, 400);
+  assert.equal((await api("staff/order", { token, body: { ...base, customer: { ...waCustomer, dob: today } } })).status, 400);
+  assert.equal((await api("staff/order", { token, body: { ...base, customer: { ...waCustomer, email: "not-an-email" } } })).status, 400);
+  assert.equal((await api("staff/order", { token, body: { ...base, items: [] } })).status, 400);
+  for (const channel of ["toString", "__proto__", "constructor", 7]) {
+    const r = await api("staff/order", { token, body: { ...base, channel } });
+    assert.equal(r.json.order.channel, "whatsapp", `channel ${String(channel)} falls back to WhatsApp`);
+    assert.ok(!r.json.order.history.some(h => /function|native code|undefined/.test(h.m)));
+  }
+});
+
+test("a prescription order from WhatsApp waits for the customer's upload, and can't be approved before it", async () => {
+  const token = (await api("staff/login", { body: { password: "desk" }, headers: ip(42) })).json.token;
+  const r = await api("staff/order", { token, body: { action: "create", items: [{ id: "amlo", q: 1 }], customer: waCustomer, delivery: waDelivery, consent: true } });
+  assert.equal(r.status, 201);
+  const id = r.json.order.id;
+  assert.equal(r.json.order.status, "info_needed");
+  assert.equal(r.json.order.hasFile, false);
+  assert.equal((await api(`order?id=${id}&phone=7788`)).json.order.needsRx, true);
+  assert.equal((await api("staff/order", { token, body: { id, action: "approve" } })).status, 400, "no approval while the prescription is missing");
+  assert.equal((await api("staff/order", { token, body: { id, action: "resume" } })).status, 400, "can't move to review without a file, or the customer could no longer upload");
+
+  const up = b => api("orders", { body: { action: "rx-upload", id, ...b }, headers: ip(43) });
+  assert.equal((await up({ phone: "0000", prescription: rxDetails })).status, 404, "wrong phone");
+  assert.equal((await up({ phone: "7788", prescription: { ...rxDetails, pdate: "2020-01-01" } })).status, 400, "old prescription");
+  assert.equal((await up({ phone: "7788", prescription: { ...rxDetails, file: { name: "x.exe", data: "data:application/x-msdownload;base64,AAAA" } } })).status, 400, "not a photo or PDF");
+  const ok = await up({ phone: "7788", prescription: rxDetails });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.order.status, "pending_review");
+  assert.equal(ok.json.order.needsRx, false);
+  assert.equal((await up({ phone: "7788", prescription: rxDetails })).status, 409, "only one upload");
+
+  const full = await api(`staff/order?id=${id}`, { token });
+  assert.equal(full.json.file.data, tinyPng);
+  assert.equal(full.json.order.prescriber.name, "Dr K. Eze");
+  assert.equal((await api("staff/order", { token, body: { id, action: "approve" } })).status, 200);
+});
+
+test("the upload link only works for orders waiting for a prescription", async () => {
+  const placed = await api("orders", { body: { items: [{ id: "para", q: 1 }], customer, delivery, consent: true }, headers: ip(44) });
+  const r = await api("orders", { body: { action: "rx-upload", id: placed.json.order.id, phone: "4567", prescription: rxDetails }, headers: ip(44) });
+  assert.equal(r.status, 409);
+  assert.equal((await api("orders", { body: { action: "rx-upload", id: "SYN-NOPE", phone: "4567", prescription: rxDetails }, headers: ip(44) })).status, 404);
+});

@@ -1,0 +1,51 @@
+{
+  "task_id": "staff-sms-every-order",
+  "goal": "Text the shop's phone (STAFF_SMS) for every new website order, not only paid orders and prescriptions, so Tobe sees each order on his phone as it comes in. Switchable with config.sms.staffEveryOrder.",
+  "branch": "agent/staff-sms-every-order",
+  "base": "main@8a492ab",
+  "can_read": [
+    "**"
+  ],
+  "can_write": [
+    "api/_lib/core.js",
+    "js/config.js",
+    "README.md",
+    "tests/api.test.mjs",
+    ".claude/contracts/staff-sms-every-order.json",
+    ".claude/receipts/receipt-staff-sms-every-order.json",
+    ".claude/state/decision_ledger.jsonl"
+  ],
+  "never_touch": [
+    ".env*",
+    "vercel.json",
+    ".github/workflows/**",
+    ".claude/settings*.json",
+    ".claude/hooks/**",
+    ".githooks/**",
+    "api/order.js",
+    "api/pay-*.js",
+    "api/paystack-webhook.js",
+    "api/_lib/pos.js",
+    "api/_lib/staff.js",
+    "api/staff/login.js",
+    "js/pricing.js",
+    "js/pos.js",
+    "js/data.js",
+    "package.json"
+  ],
+  "design": [
+    "One condition in notifyStaff: also text on event 'placed' when config.sms.staffEveryOrder !== false. Text holds order number, amount and desk link only (no customer name, phone or medicines).",
+    "Needs TERMII_API_KEY, TERMII_SENDER_ID and STAFF_SMS set by Tobe in Vercel; nothing is sent until then."
+  ],
+  "done_when": [
+    "npm run check -> exit 0",
+    "npm test -> exit 0, all pass (plus a test that a plain new order texts STAFF_SMS and the text has no customer name)",
+    "Independent reviewer verdict APPROVED (api/_lib/core.js is high-stakes)"
+  ],
+  "budget": {
+    "max_turns": 20
+  },
+  "answers_from_tobe": {
+    "go": "2026-12-12 chose 'Desk plus a text alert per order'"
+  }
+}
